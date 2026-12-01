@@ -158,7 +158,7 @@ try {
     G.hud.update(true);
   });
   await page.waitForTimeout(300);
-  const upBtn = await page.evaluate(() => [...document.querySelectorAll('#cmdcard .cmd .lbl')].some((e) => e.textContent === 'Stufe II'));
+  const upBtn = await page.evaluate(() => [...document.querySelectorAll('#cmdcard .cmd .lbl .full')].some((e) => e.textContent === 'Stufe II'));
   await page.keyboard.press('c');
   await page.waitForTimeout(300);
   await page.evaluate(() => { const d = window.__game.driver; d.paused = true; for (let i = 0; i < 500; i++) d.tick(); d.paused = false; });
@@ -182,7 +182,7 @@ try {
     G.hud.update(true);
   });
   await page.waitForTimeout(300);
-  const ageBtn = await page.evaluate(() => [...document.querySelectorAll('#cmdcard .cmd .lbl')].map((e) => e.textContent).find((t) => t.startsWith('Ins ')) ?? '');
+  const ageBtn = await page.evaluate(() => [...document.querySelectorAll('#cmdcard .cmd .lbl .full')].map((e) => e.textContent).find((t) => t.startsWith('Ins ')) ?? '');
   await page.keyboard.press('a');
   await page.waitForTimeout(200);
   await page.evaluate(() => { const d = window.__game.driver; d.paused = true; for (let i = 0; i < 650; i++) d.tick(); d.paused = false; });

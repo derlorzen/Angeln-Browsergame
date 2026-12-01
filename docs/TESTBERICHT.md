@@ -1,5 +1,25 @@
 # Testbericht – Version 0.1
 
+## Ergänzung: Grafiküberarbeitung (1. Dezember 2026)
+
+Cloud-Container ohne GPU, Linux, Node 22, Chromium (headless, Playwright-Core); WebGL über SwiftShader.
+
+- `npm run build`: Typprüfung und Produktionsbuild erfolgreich. Vorher war `main` nicht baubar (ungenutzte Variable in
+  `retro.ts`, `tsc`-Fehler) und die Stile „realistisch“/„Cartoon“ brachen zur Laufzeit ab (`paintRealistic` fehlte) – behoben.
+- `npm test`: 97/97 bestanden (Standard-Grafikstil jetzt „Gemalt“, Test angepasst).
+- `npm run e2e:sp`: 20/20 – zwei Prüfungen lasen seit der Mobilsteuerung beide Beschriftungen eines Befehlsknopfs
+  (lang und kurz) zusammen und schlugen deshalb fehl; der Test liest jetzt die lange Beschriftung.
+- `node e2e/run-sp4.mjs`: 5/5. `npm run e2e`: 32/32. `node e2e/run-e2e-code.mjs`: 16/16.
+- `npm run e2e:mobile`: 85/85. Ein erster Lauf parallel zu anderen Browsertests scheiterte bei 1024×768 an
+  „Langes Drücken zeigt Baukosten“ (450-ms-Zeitgeber gegen 550 ms Wartezeit bei voll ausgelasteter CPU); einzeln und im
+  Wiederholungslauf bestanden.
+- Sichtprüfung per Screenshot: alle drei Grafikstile, Hauptmenü, Einstellungen, Spielmenü, Befehlskarte mit Tooltip,
+  Hoch- und Querformat am Smartphone.
+- Leistung im Vergleich zum vorherigen Stand (1366×768, Zoom 1 und 0,6): JavaScript-Anteil unverändert
+  (Szenenaufbau 0,7–1,0 ms, Übergabe 2,5–3,8 ms je Bild). Canvas 2D ohne SwiftShader: 60 fps wie zuvor. WebGL unter
+  SwiftShader rund 15–50 % langsamer, weil mehr Bodenschichten übereinander gerastert werden (Software-Rasterung);
+  auf echter Grafikhardware nicht gemessen.
+
 ## Ergänzung: mobile Bedienung (14. Oktober 2026)
 
 Windows, Node 24.14, lokal installiertes Chrome, Playwright-Core 1.55.1. Mobile Browserkontexte mit

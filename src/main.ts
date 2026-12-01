@@ -1,6 +1,7 @@
 // Einstiegspunkt: Hauptmenü starten.
 import { AI } from './ai/ai';
 import { Menu } from './ui/menu';
+import { installSkin } from './ui/skin';
 
 // Stets dieselbe Version wie package.json anzeigen – ohne hardcodierte Menütexte.
 declare const __APP_VERSION__: string;
@@ -11,6 +12,7 @@ if (versionEl) {
   versionEl.title = `Angeln – Fürsten der Schlei · Version ${__APP_VERSION__} · Build ${__APP_COMMIT__}`;
 }
 
+installSkin(); // Holz- und Pergamenttexturen der Oberfläche
 const menu = new Menu();
 menu.start();
 // Für automatisierte Tests (Playwright) zugänglich; im Spiel ohne Wirkung.

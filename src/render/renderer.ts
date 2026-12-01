@@ -7,8 +7,8 @@ import { BaseRenderer, OK, UNIT_SCALE, playerColor, type Placement, type UIOverl
 import { S, TH, TW } from './draw';
 import { artCanvas, isRetro } from './artstyles';
 import {
-  buildingSprite, drawScaffold, foundationSprite, makeGate, makeKnicks,
-  makeTrees, unitFrame, unitSprites, type BuildingSprite, type Sprite,
+  buildingSprite, buildingVariant, drawScaffold, foundationSprite, makeGate, makeKnicks,
+  makeTrees, unitFrame, unitLook, unitSprites, type BuildingSprite, type Sprite,
 } from './sprites';
 import { treeIndex } from './trees';
 import { GK, MASKS, groundKinds, makeGround, roadMask, tileLayer, waterDepth, type GroundSprites, type TileLayer } from './ground';
@@ -331,7 +331,7 @@ export class CanvasRenderer extends BaseRenderer {
     const d = BUILDINGS[b.t];
     const color = playerColor(this.c, b.o);
     const [sx, sy] = this.toScreen(b.x, b.y);
-    const spr: BuildingSprite = buildingSprite(b.t, color, this.c.arch(b.o), this.c.age(b.o));
+    const spr: BuildingSprite = buildingSprite(b.t, color, this.c.arch(b.o), this.c.age(b.o), buildingVariant(b.t, b.x, b.y));
     if (b.ghost) g.globalAlpha = 0.55;
     if (b.t === 'heringszaun') this.drawFences(b, sx, sy);
     if (!b.b) {
@@ -521,7 +521,7 @@ export class CanvasRenderer extends BaseRenderer {
     const z = this.cam.z;
     const ux = u.px + (u.x - u.px) * alpha, uy = u.py + (u.y - u.py) * alpha;
     const [sx, sy] = this.toScreen(ux, uy);
-    const frames = unitSprites(u.t, playerColor(this.c, u.o), this.c.faction(u.o));
+    const frames = unitSprites(u.t, playerColor(this.c, u.o), this.c.faction(u.o), unitLook(u.t, u.i));
     const f = unitFrame(u.a, now, u.i);
     this.drawSprite(frames[f], sx, sy - this.hop(u, now) * z, UNIT_SCALE, u.f < 0);
     const g = this.g;
@@ -689,12 +689,13 @@ export class Minimap {
     const g = this.base.getContext('2d')!;
     const img = g.createImageData(w, h);
     const col: Record<number, [number, number, number]> = {
-      [T.GRAS]: [104, 132, 62], [T.WASSER]: [58, 92, 118], [T.FLACH]: [78, 120, 138], [T.UFER]: [166, 152, 104],
-      [T.MOOR]: [78, 74, 46], [T.WEG]: [156, 132, 88], [T.KNICK]: [62, 88, 40], [T.LEHM]: [138, 106, 66], [T.TOR]: [156, 132, 88],
-      [T.HEIDE]: [122, 100, 90], [T.WATT]: [138, 130, 112], [T.GRABEN]: [70, 110, 122], [T.DEICH]: [104, 148, 72], [T.WALL]: [112, 96, 58],
+      // an die gemalten Bodenfarben angeglichen (ground.ts)
+      [T.GRAS]: [106, 134, 64], [T.WASSER]: [58, 104, 132], [T.FLACH]: [96, 150, 160], [T.UFER]: [196, 176, 128],
+      [T.MOOR]: [76, 72, 48], [T.WEG]: [164, 142, 98], [T.KNICK]: [64, 92, 44], [T.LEHM]: [150, 116, 78], [T.TOR]: [164, 142, 98],
+      [T.HEIDE]: [124, 100, 92], [T.WATT]: [136, 128, 108], [T.GRABEN]: [70, 116, 128], [T.DEICH]: [104, 148, 72], [T.WALL]: [112, 96, 58],
     };
     for (let i = 0; i < w * h; i++) {
-      const cc = c.trees[i] ? [52, 88, 40] : col[terrain[i]];
+      const cc = c.trees[i] ? [48, 84, 40] : col[terrain[i]];
       img.data[i * 4] = cc[0];
       img.data[i * 4 + 1] = cc[1];
       img.data[i * 4 + 2] = cc[2];

@@ -1,5 +1,6 @@
 // Zeichenhilfen für isometrische Sprites (eigener Stil: späte 90er, gedeckte Farben).
 import { getArtStyle } from './artstyles';
+import { clamp01, sstep, vnoise } from './noise';
 
 export const TW = 64; // Kachelbreite bei Zoom 1
 export const TH = 32;
@@ -346,6 +347,14 @@ export function roof(
   axis: 'x' | 'y', mat: RoofMat, hip = 0, seed = 3,
 ): void {
   const o = 0.12; // Überstand
+  // Traufschatten: das überstehende Dach wirft einen schmalen Schatten auf die sichtbaren Wände
+  if (H >= 10) {
+    g.fillStyle = 'rgba(22,14,6,0.3)';
+    poly(g, [iso.p(x0, y1, H), iso.p(x1, y1, H), iso.p(x1, y1, H - 7), iso.p(x0, y1, H - 4)]);
+    g.fill();
+    poly(g, [iso.p(x1, y1, H), iso.p(x1, y0, H), iso.p(x1, y0, H - 4), iso.p(x1, y1, H - 7)]);
+    g.fill();
+  }
   x0 -= o; y0 -= o; x1 += o; y1 += o;
   const cartoon = getArtStyle() === 'cartoon';
   const base = cartoon
@@ -382,17 +391,42 @@ export function roof(
     const minX = Math.min(...pl.pts.map((p) => p[0])), maxX = Math.max(...pl.pts.map((p) => p[0]));
     const minY = Math.min(...pl.pts.map((p) => p[1])), maxY = Math.max(...pl.pts.map((p) => p[1]));
     if (mat === 'reet') {
-      // Reet: viele kurze Halme
-      const n = ((maxX - minX) * (maxY - minY)) / (cartoon ? 23 : 6);
+      // Reet: Halme in Fallrichtung der Dachfläche, in Lagen gebunden; zur Traufe hin dunkler
+      const eave = pl.pts.length === 4 ? [(pl.pts[0][0] + pl.pts[1][0]) / 2, (pl.pts[0][1] + pl.pts[1][1]) / 2] : [(pl.pts[0][0] + pl.pts[1][0]) / 2, (pl.pts[0][1] + pl.pts[1][1]) / 2];
+      const top = pl.pts.length === 4 ? [(pl.pts[2][0] + pl.pts[3][0]) / 2, (pl.pts[2][1] + pl.pts[3][1]) / 2] : pl.pts[2];
+      let dx = eave[0] - top[0], dy = eave[1] - top[1];
+      const dl = Math.hypot(dx, dy) || 1;
+      dx /= dl;
+      dy /= dl;
+      const gr = g.createLinearGradient(top[0], top[1], eave[0], eave[1]);
+      gr.addColorStop(0, 'rgba(255,240,200,0.10)');
+      gr.addColorStop(1, 'rgba(30,20,8,0.22)');
+      g.fillStyle = gr;
+      poly(g, pl.pts);
+      g.fill();
+      const n = ((maxX - minX) * (maxY - minY)) / (cartoon ? 23 : 4.5);
       for (let k = 0; k < n; k++) {
         const x = minX + r() * (maxX - minX), y = minY + r() * (maxY - minY);
-        g.strokeStyle = r() < 0.5 ? shade(base, pl.light - 0.25) : shade(base, pl.light + 0.18);
-        g.lineWidth = 1;
+        const len = 4 + r() * 5;
+        g.strokeStyle = r() < 0.45 ? shade(base, pl.light - 0.28) : r() < 0.7 ? shade(base, pl.light + 0.2) : shade('#b8a46a', pl.light);
+        g.lineWidth = 0.9;
         g.beginPath();
         g.moveTo(x, y);
-        g.lineTo(x + (r() - 0.5) * 2, y + 4 + r() * 3);
+        g.lineTo(x + dx * len + (r() - 0.5), y + dy * len);
         g.stroke();
       }
+      // Bindelagen quer zur Fallrichtung
+      g.strokeStyle = shade(base, pl.light - 0.35);
+      g.globalAlpha = 0.35;
+      g.lineWidth = 1;
+      for (let t = 0.22; t < 1; t += 0.2) {
+        const cx = top[0] + (eave[0] - top[0]) * t, cy = top[1] + (eave[1] - top[1]) * t;
+        g.beginPath();
+        g.moveTo(cx - dy * 200, cy + dx * 200);
+        g.lineTo(cx + dy * 200, cy - dx * 200);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
       // Moosflecken und Traufkante
       for (let k = 0; k < (cartoon ? 0 : 5); k++) {
         const x = minX + r() * (maxX - minX), y = minY + (0.3 + r() * 0.6) * (maxY - minY);
@@ -444,15 +478,55 @@ export function roof(
   }
 }
 
+/** Weicher Schlagschatten eines Baukörpers nach rechts hinten (Licht von links oben), in mehreren Lagen ausgeblendet. */
 export function shadowDiamond(g: Ctx, iso: Iso, x0: number, y0: number, x1: number, y1: number): void {
-  const pts: Pt[] = [iso.p(x0 + 0.2, y0 + 0.1), iso.p(x1 + 0.45, y0 + 0.1), iso.p(x1 + 0.45, y1 + 0.35), iso.p(x0 + 0.2, y1 + 0.35)];
-  poly(g, pts, 'rgba(20,25,10,0.28)');
+  for (let k = 0; k < 4; k++) {
+    const e = 0.14 - k * 0.05;
+    const pts: Pt[] = [iso.p(x0 + 0.2 - e, y0 + 0.1 - e), iso.p(x1 + 0.45 + e, y0 + 0.1 - e), iso.p(x1 + 0.45 + e, y1 + 0.35 + e), iso.p(x0 + 0.2 - e, y1 + 0.35 + e)];
+    poly(g, pts, 'rgba(16,22,8,0.085)');
+  }
 }
 
+/** Hof- oder Bodenfläche unter einem Gebäude: getretene Erde/Kies mit ausgefranstem, weichem Rand, der in den Boden übergeht. */
 export function ground(g: Ctx, iso: Iso, x0: number, y0: number, x1: number, y1: number, color: string): void {
-  const cartoon = getArtStyle() === 'cartoon';
-  poly(g, [iso.p(x0, y0), iso.p(x1, y0), iso.p(x1, y1), iso.p(x0, y1)], cartoon ? shade(color, 0.16) : color,
-    cartoon ? shade(color, -0.2) : undefined, cartoon ? 2 : 1);
+  const pts = [iso.p(x0 - 0.2, y0 - 0.2), iso.p(x1 + 0.2, y0 - 0.2), iso.p(x1 + 0.2, y1 + 0.2), iso.p(x0 - 0.2, y1 + 0.2)];
+  const minX = Math.floor(Math.min(...pts.map((p) => p[0]))), maxX = Math.ceil(Math.max(...pts.map((p) => p[0])));
+  const minY = Math.floor(Math.min(...pts.map((p) => p[1]))), maxY = Math.ceil(Math.max(...pts.map((p) => p[1])));
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  const [tc, tg] = canvas(bw, bh);
+  const img = tg.createImageData(bw, bh);
+  const d = img.data;
+  const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color);
+  const n0 = m ? 0 : parseInt(color.slice(1), 16);
+  const base = m ? [+m[1], +m[2], +m[3]] : [(n0 >> 16) & 255, (n0 >> 8) & 255, n0 & 255];
+  const hw = (TW / 2) * iso.s, hh = (TH / 2) * iso.s;
+  const seed = Math.round(x0 * 7 + y0 * 13 + x1 * 17 + base[0]);
+  for (let py = 0; py < bh; py++)
+    for (let px = 0; px < bw; px++) {
+      const a = (px + minX + 0.5 - iso.ox) / hw, b = (py + minY + 0.5 - iso.oy) / hh;
+      const u = (a + b) / 2, v = (b - a) / 2;
+      const edge = Math.min(u - x0, x1 - u, v - y0, y1 - v) + (vnoise(u * 3.5, v * 3.5, seed) - 0.5) * 0.34;
+      const al = sstep(-0.16, 0.16, edge);
+      if (al <= 0) continue;
+      const f = 0.86 + vnoise(u * 16, v * 16, seed + 1) * 0.2 - (1 - al) * 0.08;
+      const o = (py * bw + px) * 4;
+      d[o] = base[0] * f;
+      d[o + 1] = base[1] * f;
+      d[o + 2] = base[2] * f;
+      d[o + 3] = Math.round(clamp01(al) * 255);
+    }
+  tg.putImageData(img, 0, 0);
+  // Kiesel und Trittspuren
+  const rr = prng(seed + 3);
+  for (let k = 0; k < bw * bh * 0.0025; k++) {
+    const px = rr() * bw, py = rr() * bh;
+    const a = d[(Math.floor(py) * bw + Math.floor(px)) * 4 + 3];
+    if (a < 200) continue;
+    tg.fillStyle = k % 3 ? 'rgba(0,0,0,0.12)' : 'rgba(255,245,225,0.16)';
+    tg.fillRect(px, py, 2, 1.5);
+  }
+  g.drawImage(tc, minX, minY);
+  if (getArtStyle() === 'cartoon') poly(g, [iso.p(x0, y0), iso.p(x1, y0), iso.p(x1, y1), iso.p(x0, y1)], undefined, 'rgba(60,45,30,0.25)', 1);
 }
 
 export function flag(g: Ctx, x: number, y: number, h: number, color: string, wave = 0): void {

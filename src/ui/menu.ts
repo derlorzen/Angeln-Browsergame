@@ -18,6 +18,7 @@ import { World } from '../sim/world';
 import { AI } from '../ai/ai';
 import { clearAutosave, loadSettings, readAutosave, readSave, saveSettings, writeAutosave, writeSave, type SaveGame, type Settings } from '../storage/save';
 import { BACKGROUND_HTML, GUIDE_HTML, NETWORK_HTML } from './texts';
+import { CREST_SVG } from './skin';
 
 const names4 = new Map<MapId, string[]>();
 /** Namen der Startplätze; bei drei oder vier Spielern vier Plätze (Namen der großen Karte, einmal erzeugt). */
@@ -145,7 +146,7 @@ export class Menu {
     const save = readSave();
     const auto = readAutosave();
     const box = this.show(`
-      <h1>Angeln</h1><div class="sub">Fürsten der Schlei · Echtzeit-Strategie um 1600</div>
+      <div class="title-block">${CREST_SVG}<div><h1 class="title">Angeln</h1><div class="sub">Fürsten der Schlei</div><div class="sub2">Echtzeit-Strategie um 1600</div></div></div>
       <div class="menu-col">
         ${auto ? `<button class="btn primary" data-a="resume">Letzte Partie fortsetzen</button>
         <div class="note" style="text-align:center;margin:-2px 0 4px">${esc(auto.label ?? '')} · gesichert ${new Date(auto.savedAt).toLocaleString('de-DE')}${auto.mp ? '<br>Mehrspieler: wird gegen die KI fortgesetzt' : ''}</div>` : ''}

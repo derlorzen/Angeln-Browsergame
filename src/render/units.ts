@@ -206,8 +206,10 @@ function frontArm(g: Ctx, sx: number, sy: number, ex: number, ey: number, hx: nu
   dot(g, hx, hy, 0.95, SKIN);
 }
 
-function shadowUnder(g: Ctx, rx: number): void {
-  ell(g, 0.8, 0, rx, rx * 0.38, 'rgba(15,20,10,0.35)');
+/** Merkt sich die Schattengröße; gezeichnet wird der Schatten getrennt von der Figur (ohne Kontur, weich). */
+let shadowRx = 0;
+function shadowUnder(_g: Ctx, rx: number): void {
+  shadowRx = rx;
 }
 
 // ------------------------------------------------------------------ Kopfbedeckungen
@@ -493,11 +495,15 @@ function polearm(g: Ctx, bx: number, by: number, tx: number, ty: number, kind: '
 }
 
 // ------------------------------------------------------------------ Figurtypen
-function worker(g: Ctx, color: string, f: number, fac: FactionId): void {
+/** Arbeiter in drei Erscheinungen: andere Kleidung, Haar- und Bartfarbe (je Einheit fest). */
+export const WORKER_LOOKS = 3;
+function worker(g: Ctx, color: string, f: number, fac: FactionId, look = 0): void {
   shadowUnder(g, 5.5);
   const p = pose(f);
   const work = f >= 5;
   const o = outfit('arbeiter', fac, color);
+  if (look === 1) o.body = { ...o.body, coat: shade(o.body.coat, -0.28), hair: '#c8a060', beard: o.body.beard ?? '#a8844a' };
+  else if (look === 2) o.body = { ...o.body, coat: shade(o.body.coat, 0.2), sleeve: shade(o.body.sleeve, -0.12), hair: '#2e2218', legL: '#4a4034', legR: '#4a4034' };
   const axe = work
     ? undefined
     : () => {
@@ -1011,9 +1017,9 @@ function horseman(g: Ctx, color: string, f: number, type: UnitType, fac: Faction
   }
 }
 
-function drawUnit(g: Ctx, type: UnitType, color: string, f: number, fac: FactionId): void {
+function drawUnit(g: Ctx, type: UnitType, color: string, f: number, fac: FactionId, look = 0): void {
   switch (type) {
-    case 'arbeiter': return worker(g, color, f, fac);
+    case 'arbeiter': return worker(g, color, f, fac, look);
     case 'landsknecht':
     case 'knickwaechter': return infantry(g, color, f, type, fac);
     case 'schuetze':
@@ -1031,14 +1037,27 @@ function drawUnit(g: Ctx, type: UnitType, color: string, f: number, fac: Faction
 }
 
 /** Zeichnet eine Figur und legt eine dunkle Kontur darum (klassische Sprite-Lesbarkeit). */
-function renderFrame(type: UnitType, color: string, f: number, fac: FactionId): Sprite {
+function renderFrame(type: UnitType, color: string, f: number, fac: FactionId, look = 0): Sprite {
   const R = UNIT_RES;
   const [fig, fg] = canvas(W1 * R, H1 * R);
   fg.scale(R, R);
   fg.translate(AX, AY);
   if (getArtStyle() === 'cartoon') fg.scale(1.13, 1.05); // breitere, plastischere Figuren; derselbe Fußpunkt
-  drawUnit(fg, type, color, f, fac);
+  shadowRx = 0;
+  drawUnit(fg, type, color, f, fac, look);
   const [out, og] = canvas(W1 * R, H1 * R);
+  if (shadowRx > 0) {
+    // weicher Bodenschatten, leicht nach rechts versetzt (Licht von links oben)
+    const sx = AX * R + shadowRx * R * 0.35, sy = AY * R, rx = shadowRx * R * 1.15;
+    const gr = og.createRadialGradient(sx, sy, 0, sx, sy, rx);
+    gr.addColorStop(0, 'rgba(14,20,8,0.42)');
+    gr.addColorStop(0.65, 'rgba(14,20,8,0.22)');
+    gr.addColorStop(1, 'rgba(14,20,8,0)');
+    og.fillStyle = gr;
+    og.beginPath();
+    og.ellipse(sx, sy, rx, rx * 0.42, 0, 0, Math.PI * 2);
+    og.fill();
+  }
   const [sil, sg] = canvas(W1 * R, H1 * R);
   sg.drawImage(fig, 0, 0);
   sg.globalCompositeOperation = 'source-in';
@@ -1052,12 +1071,16 @@ function renderFrame(type: UnitType, color: string, f: number, fac: FactionId): 
 }
 
 const cache = new Map<string, Sprite[]>();
-export function unitSprites(type: UnitType, color: string, fac: FactionId = 'angeln'): Sprite[] {
-  const k = `${getArtStyle()}|${type}|${color}|${fac}`;
+/** Erscheinung einer Einheit (derzeit nur Arbeiter in mehreren Varianten). */
+export function unitLook(type: UnitType, id: number): number {
+  return type === 'arbeiter' ? id % WORKER_LOOKS : 0;
+}
+export function unitSprites(type: UnitType, color: string, fac: FactionId = 'angeln', look = 0): Sprite[] {
+  const k = `${getArtStyle()}|${type}|${color}|${fac}|${look}`;
   let arr = cache.get(k);
   if (!arr) {
     arr = [];
-    for (let f = 0; f < UNIT_FRAMES; f++) arr.push(renderFrame(type, color, f, fac));
+    for (let f = 0; f < UNIT_FRAMES; f++) arr.push(renderFrame(type, color, f, fac, look));
     cache.set(k, arr);
   }
   return arr;

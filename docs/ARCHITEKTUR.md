@@ -34,8 +34,17 @@ src/
     factory.ts         Auswahl WebGL/Canvas
     era.ts             Gebäude der späteren Zeitalter und moderne Fassungen alter Gebäude
     terrainmask.ts     Nachbarschaftsmasken für Knicks, Deiche, Wall, Gräben und Tore
-    draw.ts, sprites.ts, props.ts, units.ts   prozedurale Sprites (Gelände, Gebäude, Requisiten, Figuren, Symbole)
+    ground.ts          Boden: 9 Bodenarten mit je 4 gemalten Varianten, weiche Übergangsmasken (Kanten/Ecken),
+                       Brandung, Wellen, Wege, Gräben, Streudeko; Wassertiefe und großflächige Einfärbung je Kachel
+    trees.ts           8 Baumarten (Buche, Eiche, Birke, Kiefer, Fichte, Weide, Obstbaum, Erle) in je 3 Wuchsformen;
+                       Artwahl nach Standort (Ufer, Heide/Moor, Einzelbaum, Waldbestand)
+    noise.ts           deterministisches Rauschen (hash3, vnoise, fbm) für Gelände, Bäume und Oberflächentexturen
+    draw.ts, sprites.ts, props.ts, units.ts   prozedurale Sprites (Gebäude mit Hausvarianten, Requisiten, Figuren
+                       mit Aussehensvarianten, Symbole)
+    artstyles.ts, retro.ts   Grafikstile: „Gemalt“ (Standard, unbearbeitet), „Retro“ (Pixelraster, feste Palette,
+                       Konturen) und „Cartoon“ (große Farbflächen) als Nachbearbeitung je Bildkategorie
   ui/                  HUD (Ressourcenleiste, Auswahlfenster, Befehlskarte, Tooltips), Menüs/Lobby, Lehrmeister, Texte
+    skin.ts            Oberflächentexturen (Eichenholz, dunkles Rahmenholz, Pergament) als CSS-Variablen, Wappen des Hauptmenüs
   audio/sound.ts       synthetische Klänge (WebAudio)
   storage/save.ts      Einstellungen und Einzelspieler-Spielstand (localStorage)
 server/
@@ -70,3 +79,21 @@ Startplätze.
   räumlicher Index (4×4-Kachelzellen) für Zielsuche und Abstoßung, A*-Puffer werden wiederverwendet.
 - **Erweiterbarkeit auf 4 Spieler:** Welt, Snapshots, Lobby-Format und Karte (4 Startplätze) sind mehrspielerfähig;
   der Host bräuchte nur mehrere PeerLinks.
+
+## Grafik
+
+- **Alles prozedural:** Boden, Bäume, Gebäude, Figuren und Oberflächentexturen werden beim Start mit Canvas 2D gemalt
+  (deterministisch über `noise.ts`, keine Bilddateien). Der gewählte Grafikstil (`artstyles.ts`) bearbeitet die fertigen
+  Bilder je Kategorie nach (`terrain`, `overlay`, `building`, `unit`, `foliage`, `sprite`); „Gemalt“ gibt sie unverändert aus.
+- **Boden in Schichten** (`ground.ts`): Jede Kachel erhält eine Bodenart (Wasser, Flachwasser, Watt, Sand, Moor, Lehm,
+  Feld, Heide, Gras) samt Variante. Höherrangige Nachbarn legen weiche, ausgefranste Übergangsmasken (4 Kanten in zwei
+  Formen, 4 Ecken) darüber; Wasser neben Land bekommt animierte Brandung. Eine multiplikative Einfärbung je Kachel
+  (großräumiges Rauschen, trockene Flecken, geglättete Wassertiefe) bricht die Kachelwiederholung auf. Streudeko (Grasbüschel,
+  Blumen, Steine, Schilf, Muscheln …) verschwindet, sobald ein Gebäude die Kachel belegt.
+- **WebGL:** Die Bodenschichten liegen in einem Atlas und werden je 8×8-Chunk als Sprites aufgebaut; nur Chunks mit
+  geänderten Feldern werden neu erzeugt. Wellen und Brandung wechseln nur Textur und Deckkraft. **Canvas 2D:** gleiche
+  Schichten, je Kachel zwischengespeichert und bei Feldänderungen samt Nachbarn verworfen.
+- **Abwechslung:** Wohnhäuser in drei Fassungen (Garten, Läden, Schornstein, Regentonne/Holzstapel, je Lage fest),
+  Arbeiter in drei Aussehen (je Einheit fest), Baumarten nach Standort.
+- **Oberfläche:** `ui/skin.ts` erzeugt Holz- und Pergamenttexturen als Daten-URLs und setzt sie als CSS-Variablen
+  (`--tex-wood`, `--tex-wood-dark`, `--tex-parch`); ohne Canvas bleibt die Oberfläche einfarbig bedienbar.

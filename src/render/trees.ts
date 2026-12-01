@@ -5,7 +5,7 @@ import type { GameMap } from '../sim/map';
 import { T, isWater } from '../sim/map';
 import { S, canvas, shade, type Ctx } from './draw';
 import { tagArtCanvas } from './artstyles';
-import { fbm, hash3 } from './ground';
+import { fbm, hash3 } from './noise';
 import type { Sprite } from './sprites';
 
 export const TREE_SPECIES = ['buche', 'eiche', 'birke', 'kiefer', 'fichte', 'weide', 'obst', 'erle'] as const;

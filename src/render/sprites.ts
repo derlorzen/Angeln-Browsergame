@@ -283,7 +283,101 @@ function stall(g: Ctx, iso: Iso, x: number, y: number, color: string, goods: num
   poly(g, pts, undefined, 'rgba(40,30,20,0.5)', 1);
 }
 
-function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 1): BuildingSprite {
+/** Hausgarten vor dem Haus: Gemüsebeet mit Wäscheleine oder Bienenkörbe mit Obstbaum. */
+function houseGarden(g: Ctx, iso: Iso, kind: 'gemuese' | 'bienen'): void {
+  const r = prng(kind === 'gemuese' ? 71 : 73);
+  if (kind === 'gemuese') {
+    // Beetreihen mit Kohl und Lauch
+    for (let row = 0; row < 3; row++) {
+      const a = iso.p(0.25, 1.62 + row * 0.1), b = iso.p(1.05, 1.62 + row * 0.1);
+      g.strokeStyle = '#5a4028';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(a[0], a[1]);
+      g.lineTo(b[0], b[1]);
+      g.stroke();
+      for (let k = 0; k < 6; k++) {
+        const p = iso.p(0.3 + k * 0.13, 1.62 + row * 0.1);
+        g.fillStyle = row === 1 ? '#7fae4e' : '#5f8f3e';
+        g.beginPath();
+        g.arc(p[0], p[1] - 2, 2.6 + r(), 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // Wäscheleine zwischen zwei Pfählen
+    const p0 = iso.p(1.95, 0.25), p1 = iso.p(1.95, 1.25);
+    g.strokeStyle = '#5a3d22';
+    g.lineWidth = 2;
+    for (const p of [p0, p1]) {
+      g.beginPath();
+      g.moveTo(p[0], p[1]);
+      g.lineTo(p[0], p[1] - 22);
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(230,225,210,0.8)';
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(p0[0], p0[1] - 20);
+    g.quadraticCurveTo((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 16, p1[0], p1[1] - 20);
+    g.stroke();
+    const cols = ['#e9e4d6', '#c8d4dc', '#d9c27a', '#e9e4d6'];
+    for (let k = 0; k < 4; k++) {
+      const t = 0.15 + k * 0.22;
+      const x = p0[0] + (p1[0] - p0[0]) * t, y = p0[1] + (p1[1] - p0[1]) * t - 19 + Math.sin(t * Math.PI) * 4;
+      g.fillStyle = cols[k];
+      g.fillRect(x - 3, y, 6, 8 + (k % 2) * 3);
+    }
+  } else {
+    // Bienenkörbe (Strohstülper) auf einem Bänkchen
+    for (let k = 0; k < 3; k++) {
+      const p = iso.p(0.32 + k * 0.17, 1.74);
+      g.fillStyle = '#7a5634';
+      g.fillRect(p[0] - 5, p[1] - 3, 10, 2);
+      const gr = g.createLinearGradient(p[0] - 5, 0, p[0] + 5, 0);
+      gr.addColorStop(0, '#e2c47a');
+      gr.addColorStop(1, '#a8873e');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.ellipse(p[0], p[1] - 7, 4.6, 5.5, 0, Math.PI, 0);
+      g.lineTo(p[0] + 4.6, p[1] - 3);
+      g.lineTo(p[0] - 4.6, p[1] - 3);
+      g.fill();
+      g.strokeStyle = 'rgba(110,80,30,0.6)';
+      g.lineWidth = 0.6;
+      for (let s = 0; s < 3; s++) {
+        g.beginPath();
+        g.moveTo(p[0] - 4, p[1] - 4 - s * 2.4);
+        g.lineTo(p[0] + 4, p[1] - 4 - s * 2.4);
+        g.stroke();
+      }
+    }
+    flowers(g, iso, 0.9, 1.7, 1.2, 1.88, 6);
+  }
+}
+
+/** Regentonne an der Hausecke. */
+function rainBarrel(g: Ctx, iso: Iso, x: number, y: number): void {
+  const p = iso.p(x, y);
+  const gr = g.createLinearGradient(p[0] - 6, 0, p[0] + 6, 0);
+  gr.addColorStop(0, '#8a6440');
+  gr.addColorStop(1, '#4e351f');
+  g.fillStyle = gr;
+  g.fillRect(p[0] - 6, p[1] - 14, 12, 14);
+  g.fillStyle = '#2f4a5c';
+  g.beginPath();
+  g.ellipse(p[0], p[1] - 14, 6, 2.6, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#3a3a3a';
+  g.lineWidth = 1;
+  for (const dy of [3, 10]) {
+    g.beginPath();
+    g.moveTo(p[0] - 6, p[1] - dy);
+    g.lineTo(p[0] + 6, p[1] - dy);
+    g.stroke();
+  }
+}
+
+function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 1, variant = 0): BuildingSprite {
   const tops: Partial<Record<BuildingType, number>> = {
     dorfzentrum: 124, wohnhaus: 62, holzfaeller: 50, bauernhof: 56, muehle: 92, heringszaun: 50, raeucherei: 80,
     lehmgrube: 40, markt: 50, kaserne: 96, brarupmarkt: 74,
@@ -473,6 +567,8 @@ function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 
 
   const otherHouse = () => {
     ground(g, iso, 0.12, 0.12, 1.88, 1.88, '#7a8a48');
+    if (variant === 1) houseGarden(g, iso, 'gemuese');
+    else if (variant === 2) houseGarden(g, iso, 'bienen');
     shadowDiamond(g, iso, 0.35, 0.45, 1.75, 1.6);
     if (arch === 'schwansen') {
       // Gutskate: verputzt, Ziegel-Walmdach, Hecke
@@ -487,8 +583,8 @@ function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 
       window4(g, f.left, 0.1, 0.42, 0.13, 0.3, 0.08, A.shutter);
       window4(g, f.left, 0.74, 0.42, 0.13, 0.3, 0.08, A.shutter);
       window4(g, f.right, 0.36, 0.42, 0.24, 0.3, -0.15, A.shutter);
-      roof(g, iso, 0.35, 0.45, 1.75, 1.55, 22, 22, 'x', 'ziegel', 0.4, 21);
-      out.smoke = [chimney(g, iso, 1.05, 1.0, 40, 8)].map(to1x);
+      roof(g, iso, 0.35, 0.45, 1.75, 1.55, 22, 22, 'x', 'ziegel', 0.4, 21 + variant);
+      out.smoke = [chimney(g, iso, [1.05, 0.75, 1.35][variant], 1.0, 40, 8)].map(to1x);
     } else if (arch === 'friesen') {
       // Friesenhaus: niedrige Klinkerwände, mächtiges Reetdach, Frontispiz, blaue Tür
       const f = boxFaces(iso, 0.3, 0.45, 1.8, 1.55, 0, 14);
@@ -499,9 +595,9 @@ function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 
       window4(g, f.left, 0.1, 0.35, 0.1, 0.4, 0.08);
       window4(g, f.left, 0.78, 0.35, 0.1, 0.4, 0.08);
       window4(g, f.right, 0.38, 0.35, 0.22, 0.4, -0.15);
-      roof(g, iso, 0.3, 0.45, 1.8, 1.55, 14, 30, 'x', 'reet', 0.35, 21);
-      out.smoke = [chimney(g, iso, 1.05, 1.0, 40, 6)].map(to1x);
-      animal(g, ...iso.p(1.6, 1.8), 'schaf', -1);
+      roof(g, iso, 0.3, 0.45, 1.8, 1.55, 14, 30, 'x', 'reet', 0.35, 21 + variant);
+      out.smoke = [chimney(g, iso, [1.05, 0.7, 1.4][variant], 1.0, 40, 6)].map(to1x);
+      if (variant !== 2) animal(g, ...iso.p(1.6, 1.8), 'schaf', variant ? 1 : -1);
       wattle(g, iso, [[0.12, 1.92], [1.0, 1.92]], 6);
     } else {
       // dänisches Bürgerhaus: Backstein mit Sandsteinbändern, Treppengiebel, Ziegeldach
@@ -512,12 +608,13 @@ function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 
       window4(g, f.left, 0.1, 0.42, 0.13, 0.24, 0.08, A.shutter);
       window4(g, f.left, 0.74, 0.42, 0.13, 0.24, 0.08, A.shutter);
       window4(g, f.right, 0.36, 0.42, 0.24, 0.24, -0.15);
-      roof(g, iso, 0.35, 0.45, 1.75, 1.55, 26, 22, 'x', 'ziegel', 0, 21);
+      roof(g, iso, 0.35, 0.45, 1.75, 1.55, 26, 22, 'x', 'ziegel', 0, 21 + variant);
       steppedGable(g, iso, 1.75, 0.45, 1.55, 26, 22, 3);
-      out.smoke = [chimney(g, iso, 0.75, 1.0, 44, 8)].map(to1x);
-      animal(g, ...iso.p(1.55, 1.85), 'schwein', -1);
+      out.smoke = [chimney(g, iso, [0.75, 1.15, 0.95][variant], 1.0, 44, 8)].map(to1x);
+      if (variant === 0) animal(g, ...iso.p(1.55, 1.85), 'schwein', -1);
     }
-    woodpile(g, iso, 1.78, 0.5, 3);
+    if (variant === 1) rainBarrel(g, iso, 1.8, 0.7);
+    else woodpile(g, iso, 1.78, 0.5, 3);
   };
 
   if (drawEra(type, age, { g, iso, out, to1x, W, banner, color })) return out;
@@ -622,21 +719,29 @@ function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 
         break;
       }
       ground(g, iso, 0.12, 0.12, 1.88, 1.88, '#7a8a48');
-      flowers(g, iso, 0.2, 1.68, 1.0, 1.88, 12);
+      // Variante 0: Blumengarten, 1: Gemüsebeet und Wäscheleine, 2: Bienenkörbe und Obstbaum
+      if (variant === 1) houseGarden(g, iso, 'gemuese');
+      else if (variant === 2) houseGarden(g, iso, 'bienen');
+      else flowers(g, iso, 0.2, 1.68, 1.0, 1.88, 12);
       wattle(g, iso, [[0.12, 1.92], [1.15, 1.92]], 7);
       shadowDiamond(g, iso, 0.35, 0.45, 1.75, 1.6);
       const f = boxFaces(iso, 0.35, 0.45, 1.75, 1.55, 0, 20);
-      W(f.left, 'fachwerk', 0.08, 1, { sockel: true, ausfachung: true });
-      W(f.right, 'fachwerk', -0.15, 2, { sockel: true, ausfachung: true });
-      plankDoor(g, f.left, 0.4, 0.17, 0.72, 0.08, color);
-      window4(g, f.left, 0.1, 0.42, 0.13, 0.3, 0.08, '#3f5a3a');
-      window4(g, f.left, 0.74, 0.42, 0.13, 0.3, 0.08, '#3f5a3a');
+      W(f.left, 'fachwerk', 0.08, 1 + variant * 2, { sockel: true, ausfachung: true });
+      W(f.right, 'fachwerk', -0.15, 2 + variant * 2, { sockel: true, ausfachung: true });
+      const shut = ['#3f5a3a', '#7a2a22', '#2f4f6f'][variant];
+      plankDoor(g, f.left, variant === 2 ? 0.2 : 0.4, 0.17, 0.72, 0.08, color);
+      if (variant !== 2) window4(g, f.left, 0.1, 0.42, 0.13, 0.3, 0.08, shut);
+      window4(g, f.left, variant === 2 ? 0.5 : 0.74, 0.42, 0.13, 0.3, 0.08, shut);
+      if (variant === 2) window4(g, f.left, 0.76, 0.42, 0.13, 0.3, 0.08, shut);
       window4(g, f.right, 0.36, 0.42, 0.24, 0.3, -0.15);
-      roof(g, iso, 0.35, 0.45, 1.75, 1.55, 20, 26, 'x', 'reet', 0.3, 21);
-      const eb = iso.p(1.05, 1.45, 27);
-      eyebrow(g, eb[0], eb[1], 24);
-      out.smoke = [chimney(g, iso, 0.8, 0.95, 40, 6)].map(to1x);
-      woodpile(g, iso, 1.78, 0.5, 3);
+      roof(g, iso, 0.35, 0.45, 1.75, 1.55, 20, 26, 'x', 'reet', 0.3, 21 + variant);
+      if (variant !== 1) {
+        const eb = iso.p(variant === 2 ? 0.75 : 1.05, 1.45, 27);
+        eyebrow(g, eb[0], eb[1], 24);
+      }
+      out.smoke = [chimney(g, iso, [0.8, 1.35, 1.05][variant], 0.95, 40, 6)].map(to1x);
+      if (variant === 1) rainBarrel(g, iso, 1.8, 0.7);
+      else woodpile(g, iso, 1.78, 0.5, 3);
       // Bank vor dem Haus
       const bk = iso.p(1.2, 1.7);
       g.fillStyle = '#7a5634';
@@ -1274,12 +1379,17 @@ const buildingCache = new Map<string, BuildingSprite>();
 export function lookAge(age: number): number {
   return age >= 4 ? 4 : age >= 3 ? 3 : 1;
 }
-export function buildingSprite(type: BuildingType, color: string, arch: ArchStyle = 'angeln', age = 1): BuildingSprite {
+/** Wohnhäuser gibt es in drei Varianten (Läden, Garten, Schornstein …); abhängig vom Bauplatz, also bei allen Spielern gleich. */
+export const HOUSE_VARIANTS = 3;
+export function buildingVariant(t: BuildingType, x: number, y: number): number {
+  return t === 'wohnhaus' ? (x * 7 + y * 13) % HOUSE_VARIANTS : 0;
+}
+export function buildingSprite(type: BuildingType, color: string, arch: ArchStyle = 'angeln', age = 1, variant = 0): BuildingSprite {
   const la = lookAge(age);
-  const k = `${getArtStyle()}|${type}|${color}|${arch}|${la}`;
+  const k = `${getArtStyle()}|${type}|${color}|${arch}|${la}|${variant}`;
   let s = buildingCache.get(k);
   if (!s) {
-    s = drawBuilding(type, color, arch, la);
+    s = drawBuilding(type, color, arch, la, variant);
     tagArtCanvas(s.c, 'building');
     buildingCache.set(k, s);
   }
@@ -1339,7 +1449,7 @@ export function drawScaffold(g: Ctx, sx: number, sy: number, n: number, z: numbe
 }
 
 // Einheiten: siehe units.ts
-export { UNIT_FRAMES, unitSprites, unitFrame } from './units';
+export { UNIT_FRAMES, unitLook, unitSprites, unitFrame } from './units';
 import { unitSprites } from './units';
 
 // ------------------------------------------------------------------ Symbole für die Oberfläche

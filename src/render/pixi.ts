@@ -8,7 +8,7 @@ import { T, isBarrier, isWater } from '../sim/map';
 import { barrierMask, barrierStyle, ditchMask, gateAlongX } from './terrainmask';
 import { S, TH, TW, canvas as mkCanvas, prng } from './draw';
 import {
-  buildingSprite, lookAge, foundationSprite, makeGate, makeKnicks, makeTrees, unitFrame, unitSprites, type BuildingSprite,
+  buildingSprite, buildingVariant, lookAge, foundationSprite, makeGate, makeKnicks, makeTrees, unitFrame, unitLook, unitSprites, type BuildingSprite,
   type Sprite as CSprite,
 } from './sprites';
 import { treeIndex } from './trees';
@@ -544,7 +544,8 @@ export class PixiRenderer extends BaseRenderer {
       seen.add(b.i);
       const d = BUILDINGS[b.t];
       const color = playerColor(c, b.o);
-      const key = `${b.t}|${color}|${b.b}|${c.arch(b.o)}|${lookAge(c.age(b.o))}`;
+      const bv = buildingVariant(b.t, b.x, b.y);
+      const key = `${b.t}|${color}|${b.b}|${c.arch(b.o)}|${lookAge(c.age(b.o))}|${bv}`;
       let v = this.bviews.get(b.i);
       if (!v || v.key !== key) {
         if (v) {
@@ -552,7 +553,7 @@ export class PixiRenderer extends BaseRenderer {
           v.found?.destroy();
           v.dyn.destroy();
         }
-        const sprite = buildingSprite(b.t, color, c.arch(b.o), c.age(b.o));
+        const sprite = buildingSprite(b.t, color, c.arch(b.o), c.age(b.o), bv);
         const spr = new Sprite(tex(sprite.c));
         spr.scale.set(1 / S);
         const dyn = new Graphics();
@@ -704,7 +705,7 @@ export class PixiRenderer extends BaseRenderer {
         this.uviews.set(u.i, v);
       }
       const ux = u.px + (u.x - u.px) * alpha, uy = u.py + (u.y - u.py) * alpha;
-      const frames = unitSprites(u.t, color, c.faction(u.o));
+      const frames = unitSprites(u.t, color, c.faction(u.o), unitLook(u.t, u.i));
       const fr = frames[unitFrame(u.a, now, u.i)];
       const rr = fr.res ?? S;
       v.spr.texture = tex(fr.c);
@@ -782,7 +783,7 @@ export class PixiRenderer extends BaseRenderer {
         }
       }
       if (b.o >= 0 && (sel || b.h < b.m || ui.hover === b.i) && !b.ghost) {
-        const spr = buildingSprite(b.t, playerColor(c, b.o), c.arch(b.o), c.age(b.o));
+        const spr = buildingSprite(b.t, playerColor(c, b.o), c.arch(b.o), c.age(b.o), buildingVariant(b.t, b.x, b.y));
         this.hpBar(g, isoX(b.x + d.w / 2, b.y + d.h / 2), isoY(b.x + d.w / 2, b.y + d.h / 2) - (spr.ay * 0.7 + 4), 46, b.h / b.m);
       }
     }

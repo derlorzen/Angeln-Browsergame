@@ -48,7 +48,7 @@ export const enum OK {
   MoorSite,
 }
 
-export const UNIT_SCALE = 1.25;
+export const UNIT_SCALE = 1.35;
 
 export function playerColor(c: ClientState, owner: number): string {
   if (owner < 0) return NEUTRAL_COLOR;

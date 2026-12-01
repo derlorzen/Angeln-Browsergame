@@ -31,34 +31,9 @@ export function groundKind(t: number, field: boolean): number {
   }
 }
 
-// ------------------------------------------------------------------ Rauschen (deterministisch, ohne DOM)
-export function hash3(x: number, y: number, s: number): number {
-  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const smooth = (t: number) => t * t * (3 - 2 * t);
-/** Wertrauschen; mit period > 0 periodisch (nahtlos kachelbar). */
-export function vnoise(x: number, y: number, seed: number, period = 0): number {
-  const ix = Math.floor(x), iy = Math.floor(y);
-  const fx = smooth(x - ix), fy = smooth(y - iy);
-  const w = (a: number) => (period > 0 ? ((a % period) + period) % period : a);
-  const a = hash3(w(ix), w(iy), seed), b = hash3(w(ix + 1), w(iy), seed);
-  const c = hash3(w(ix), w(iy + 1), seed), d = hash3(w(ix + 1), w(iy + 1), seed);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-}
-export function fbm(x: number, y: number, seed: number, oct: number, period = 0): number {
-  let s = 0, amp = 0.5, tot = 0, f = 1;
-  for (let o = 0; o < oct; o++) {
-    s += vnoise(x * f, y * f, seed + o * 31, period ? period * f : 0) * amp;
-    tot += amp;
-    amp *= 0.5;
-    f *= 2;
-  }
-  return s / tot;
-}
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const sstep = (a: number, b: number, v: number) => smooth(clamp01((v - a) / (b - a)));
+// Rauschen: siehe noise.ts (hier für bestehende Importe weitergereicht)
+export { fbm, hash3, vnoise } from './noise';
+import { clamp01, fbm, hash3, sstep, vnoise } from './noise';
 type RGB = [number, number, number];
 const hexRGB = (h: string): RGB => {
   const n = parseInt(h.slice(1), 16);
@@ -612,7 +587,7 @@ export function tileTint(map: GameMap, kind: number, x: number, y: number, depth
   const seed = map.seed & 0xffff;
   const n = fbm(x / 9, y / 9, seed, 3), m = fbm(x / 23 + 40, y / 23, seed + 3, 2);
   if (kind === GK.WATER || kind === GK.SHALLOW) {
-    const t = Math.min(1, (depth - 1) / 6);
+    const t = Math.max(0, Math.min(1, (depth - 0.8) / 5.5));
     const k = kind === GK.SHALLOW ? 0.15 : t;
     // tiefer = dunkler und blauer
     return rgbInt(1 - k * 0.58 - n * 0.05, 1 - k * 0.42 - n * 0.04, 1 - k * 0.26);
@@ -622,6 +597,20 @@ export function tileTint(map: GameMap, kind: number, x: number, y: number, depth
   const warm = (m - 0.5) * 0.26;
   const dry = kind === GK.GRASS ? sstep(0.62, 0.8, fbm(x / 6 + 90, y / 6, seed + 7, 2)) : 0;
   return rgbInt(b * (1 + warm * 0.45 + dry * 0.1), b * (1 + dry * 0.02), b * (1 - warm * 0.8 - dry * 0.16));
+}
+
+/** Mittlere Wassertiefe im Umkreis von 2 Kacheln: weiche Verläufe statt sichtbarer Tiefenstufen je Raute. */
+function smoothDepth(depth: Uint8Array, w: number, h: number, x: number, y: number): number {
+  let sum = 0, n = 0;
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const wt = 3 - Math.max(Math.abs(dx), Math.abs(dy));
+      sum += Math.min(9, depth[yy * w + xx]) * wt;
+      n += wt;
+    }
+  return n ? sum / n : Math.min(9, depth[y * w + x]);
 }
 
 /** Belegung einer Kachel; kinds enthält die Geländeart jeder Kachel (inkl. Felder). */
@@ -635,7 +624,7 @@ export function tileLayer(map: GameMap, kinds: Uint8Array, depth: Uint8Array, i:
   // Felder: zusammenhängende Flächen tragen dieselbe Frucht (grobe Zellen statt Einzelkacheln)
   const fieldVar = Math.floor(hash3(x >> 2, y >> 2, map.seed) * VARIANTS);
   const layer: TileLayer = {
-    kind: k, variant: k === GK.FIELD ? fieldVar : vr % VARIANTS, tint: tileTint(map, k, x, y, depth[i]), over: [], foam: [], decor: [],
+    kind: k, variant: k === GK.FIELD ? fieldVar : vr % VARIANTS, tint: tileTint(map, k, x, y, k <= GK.SHALLOW ? smoothDepth(depth, w, h, x, y) : depth[i]), over: [], foam: [], decor: [],
   };
   const higher = new Set<number>();
   edge.forEach((n) => n > k && higher.add(n));

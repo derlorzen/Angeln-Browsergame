@@ -20,6 +20,10 @@ Grafiken, Regeln und Klängen. Schauplatz: eine fiktive, frühneuzeitliche Lands
 - Drei oder vier Spieler bekommen eine größere Karte (160 × 160 Kacheln) mit vier verteilten Startplätzen
 - Militärischer Sieg (gegnerisches Dorfzentrum zerstören) oder wirtschaftlicher Sieg (Prestige aus Handel)
 - Darstellung mit **PixiJS 8 (WebGL)**, automatischer Rückfall auf Canvas 2D
+- **Gemalte Landschaft:** neun Bodenarten mit weichen, ausgefransten Übergängen, Brandung und Wassertiefe, acht
+  Baumarten je nach Standort, Wohnhäuser und Arbeiter in mehreren Fassungen, Oberfläche aus Holz und Pergament.
+  Drei Grafikstile, jederzeit umschaltbar (Einstellungen oder Spielmenü): **Gemalt** (Standard), **Retro**
+  (Pixelraster mit fester Palette) und **Cartoon** (große Farbflächen)
 - **Smartphone und Tablet in Hoch- und Querformat:** Touch-Auswahl, Wischen, Pinch-Zoom, Rahmenauswahl und bestätigte Bauplatzierung
 - Alle Grafiken und Klänge werden beim Start im Browser erzeugt; keine externen Assets, keine KI-Aufrufe zur Laufzeit
 
@@ -30,7 +34,7 @@ Weitere Dokumente: [docs/NETZWERK.md](docs/NETZWERK.md) (Code-Austausch, Netzwer
 ## Auf Smartphone und Tablet spielen
 
 Die Oberfläche passt sich an Hoch- und Querformat sowie an Aussparungen und den unteren Systembereich an.
-Eine laufende Partie kann gedreht werden. Die Retro-Grafik bleibt erhalten.
+Eine laufende Partie kann gedreht werden. Der gewählte Grafikstil bleibt erhalten.
 
 - **Wählen:** Einheit oder Gebäude antippen. Wischen bewegt die Karte; zwei Finger verschieben und zoomen.
 - **Befehl:** erst Einheiten wählen, dann „Befehl“ und das Ziel antippen: bewegen, Holz schlagen, arbeiten,
