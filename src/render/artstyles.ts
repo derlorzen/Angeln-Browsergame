@@ -1,6 +1,6 @@
 // Zwei echte, getrennte Zeichenstile mit gemeinsamer Sprite-Geometrie.
 // Zusätzliche geometrische Unterschiede kommen aus draw.ts, sprites.ts und units.ts.
-import { retroProcess } from './retro';
+import { paintCartoon, paintRealistic, retroProcess } from './retro';
 
 export type ArtStyle = 'retro' | 'realistic' | 'cartoon';
 export const DEFAULT_ART_STYLE: ArtStyle = 'retro';
@@ -26,7 +26,6 @@ export function setArtStyle(value: ArtStyle): void {
 // Beide Varianten werden nur einmal berechnet. Original-Sprites bleiben unverändert.
 const sourceCategory = new WeakMap<HTMLCanvasElement, ArtCategory>();
 const imageCaches = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();
-const clamp = (n: number): number => Math.max(0, Math.min(255, n));
 
 /** Retro-Pixelgröße je Spriteklasse; Gelände ist gröber, damit natürliche Mikrotextur nicht als Rauschen erscheint. */
 export function retroBlockSize(category: ArtCategory): number {
@@ -44,7 +43,6 @@ export function tagArtCanvas<T extends HTMLCanvasElement>(source: T, category: A
 /** Verarbeitet Materialien und Objektsilhouetten, mit identischen Pixelmaßen und Ankern. */
 export function artCanvas(source: HTMLCanvasElement, category: ArtCategory = 'sprite'): HTMLCanvasElement {
   const material = sourceCategory.get(source) ?? category;
-  const cartoon = currentStyle === 'cartoon';
   const key = currentStyle + ':' + material;
   let cache = imageCaches.get(key);
   if (!cache) {

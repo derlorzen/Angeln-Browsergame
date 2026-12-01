@@ -215,7 +215,6 @@ export function paintRealistic(data: Uint8ClampedArray, w: number, h: number): U
       const a = data[i + 3];
       if (a === 0) continue;
       let r = data[i], g = data[i + 1], b = data[i + 2];
-      const lum = r * 0.299 + g * 0.587 + b * 0.114;
       // Feine, deterministische Körnung statt grobem Dithering
       const grain = (((hash(x, y) ^ (hash(x, y) >>> 13)) >>> 0) % 9) - 4;
       // Warme Lichtkante oben/links, kühle Abschattung rechts/unten
@@ -242,7 +241,6 @@ export function paintCartoon(data: Uint8ClampedArray, w: number, h: number): Uin
       const a = data[i + 3];
       if (a === 0) continue;
       let r = data[i], g = data[i + 1], b = data[i + 2];
-      const lum = r * 0.299 + g * 0.587 + b * 0.114;
       // Grobe Quantisierung: 3 Stufen pro Kanal statt feiner Verläufe
       const step = 32;
       const quant = (v: number): number => clamp8(Math.round(clamp8(v) / step) * step);
