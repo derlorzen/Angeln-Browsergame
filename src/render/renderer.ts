@@ -7,9 +7,11 @@ import { BaseRenderer, OK, UNIT_SCALE, playerColor, type Placement, type UIOverl
 import { S, TH, TW } from './draw';
 import { artCanvas, isRetro } from './artstyles';
 import {
-  buildingSprite, drawScaffold, foundationSprite, makeGate, makeKnicks, makeTerrain,
-  makeTrees, unitFrame, unitSprites, type BuildingSprite, type Sprite, type TerrainSprites,
+  buildingSprite, drawScaffold, foundationSprite, makeGate, makeKnicks,
+  makeTrees, unitFrame, unitSprites, type BuildingSprite, type Sprite,
 } from './sprites';
+import { treeIndex } from './trees';
+import { GK, MASKS, groundKinds, makeGround, roadMask, tileLayer, waterDepth, type GroundSprites, type TileLayer } from './ground';
 
 export { playerColor };
 export type { Placement, UIOverlay };
@@ -17,7 +19,11 @@ export type { Placement, UIOverlay };
 export class CanvasRenderer extends BaseRenderer {
   readonly kind = 'canvas' as const;
   readonly g: CanvasRenderingContext2D;
-  private terrain: TerrainSprites;
+  private gs: GroundSprites;
+  private kinds: Uint8Array;
+  private depth: Uint8Array;
+  private layers: (TileLayer | null)[] = [];
+  private occVersion = -1;
   private trees: Sprite[];
   private knicks: Sprite[];
   private deiche: Sprite[];
@@ -29,7 +35,9 @@ export class CanvasRenderer extends BaseRenderer {
   constructor(canvas: HTMLCanvasElement, c: ClientState) {
     super(canvas, c);
     this.g = canvas.getContext('2d', { alpha: false })!;
-    this.terrain = makeTerrain();
+    this.gs = makeGround();
+    this.kinds = groundKinds(c.map, c.fieldOcc);
+    this.depth = waterDepth(c.map);
     this.trees = makeTrees();
     this.knicks = makeKnicks();
     this.deiche = makeKnicks('deich');
@@ -68,7 +76,19 @@ export class CanvasRenderer extends BaseRenderer {
     const vis = c.vis;
     const tw = TW * z, th = TH * z;
     const waveFrame = Math.floor(now / 450);
-    const ter = this.terrain;
+    const gs = this.gs;
+    // Felder geändert: Belegung der betroffenen Kacheln und ihrer Nachbarn verwerfen
+    if (this.occVersion !== c.occVersion) {
+      this.occVersion = c.occVersion;
+      const next = groundKinds(c.map, c.fieldOcc);
+      for (let i = 0; i < next.length; i++) {
+        if (next[i] === this.kinds[i]) continue;
+        const x = i % W, y = (i / W) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.layers[(y + dy) * W + x + dx] = null;
+      }
+      this.kinds = next;
+    }
+    const foamPh = Math.sin(now / 900);
 
     // 1) Bodenkacheln
     let drawn = 0;
@@ -83,38 +103,47 @@ export class CanvasRenderer extends BaseRenderer {
         if (sx < -tw || sx > this.vw + tw || sy < -th * 3 || sy > this.vh + th) continue;
         const t = terrain[i];
         const v = variant[i];
-        let img: HTMLCanvasElement;
-        switch (t) {
-          case T.WASSER: img = ter.wasser[v & 3]; break;
-          case T.FLACH: img = ter.flach[v & 1]; break;
-          case T.UFER: img = ter.ufer[v % 3]; break;
-          case T.MOOR: img = ter.moor[v % 3]; break;
-          case T.LEHM: img = ter.lehm[v & 1]; break;
-          case T.HEIDE: img = ter.heide[v % 3]; break;
-          case T.WATT: img = ter.watt[v % 3]; break;
-          default: img = ter.gras[v & 3];
+        let L = this.layers[i];
+        if (!L) L = this.layers[i] = tileLayer(c.map, this.kinds, this.depth, i);
+        const dx0 = sx - tw / 2, tint = L.tint;
+        g.drawImage(artCanvas(gs.base[L.kind][L.variant], 'terrain'), dx0 - 0.5, sy - 0.5, tw + 1, th + 1);
+        for (const o of L.over) {
+          const img = gs.overlay[Math.floor(o / MASKS)][o % MASKS];
+          if (img) g.drawImage(artCanvas(img, 'terrain'), dx0, sy, tw, th);
         }
-        if (c.fieldOcc[i]) img = ter.feld[v % 3];
-        g.drawImage(artCanvas(img, 'terrain'), sx - tw / 2 - 0.5, sy - 0.5, tw + 1, th + 1);
+        if (tint !== 0xffffff) {
+          // großflächige Einfärbung (multiplikativ) wie im WebGL-Renderer
+          g.globalCompositeOperation = 'multiply';
+          g.fillStyle = `rgb(${tint >> 16},${(tint >> 8) & 255},${tint & 255})`;
+          g.beginPath();
+          g.moveTo(sx, sy - 0.5);
+          g.lineTo(sx + tw / 2 + 0.5, sy + th / 2);
+          g.lineTo(sx, sy + th + 0.5);
+          g.lineTo(sx - tw / 2 - 0.5, sy + th / 2);
+          g.closePath();
+          g.fill();
+          g.globalCompositeOperation = 'source-over';
+        }
         drawn++;
-        if (t === T.GRABEN) g.drawImage(artCanvas(ter.ditch[ditchMask(c.map, x, y)], 'terrain'), sx - tw / 2, sy, tw, th);
+        if (t === T.GRABEN) g.drawImage(artCanvas(gs.ditch[ditchMask(c.map, x, y)], 'terrain'), dx0, sy, tw, th);
+        else if (t === T.WEG || t === T.TOR) g.drawImage(artCanvas(gs.road[roadMask(c.map, x, y)], 'terrain'), dx0, sy, tw, th);
         if (t === T.WASSER || t === T.FLACH) {
-          g.globalAlpha = t === T.FLACH ? 0.5 : 0.7;
-          g.drawImage(artCanvas(ter.wave[(waveFrame + v) & 3], 'terrain'), sx - tw / 2, sy, tw, th);
+          g.globalAlpha = L.kind === GK.SHALLOW ? 0.55 : 0.8;
+          g.drawImage(artCanvas(gs.wave[(waveFrame + v) & 3], 'terrain'), dx0, sy, tw, th);
           g.globalAlpha = 1;
-        } else if (t === T.WEG || t === T.TOR) {
-          let m = 0;
-          const road = (xx: number, yy: number) => {
-            if (xx < 0 || yy < 0 || xx >= W || yy >= c.map.h) return false;
-            const q = terrain[yy * W + xx];
-            return q === T.WEG || q === T.TOR;
-          };
-          if (road(x + 1, y)) m |= 1;
-          if (road(x - 1, y)) m |= 2;
-          if (road(x, y + 1)) m |= 4;
-          if (road(x, y - 1)) m |= 8;
-          g.drawImage(artCanvas(ter.road[m], 'terrain'), sx - tw / 2, sy, tw, th);
         }
+        if (L.foam.length) {
+          const ph = Math.sin(now / 900 + (v & 15) * 0.4) || foamPh;
+          g.globalAlpha = 0.55 + 0.45 * Math.abs(ph);
+          for (const m of L.foam) g.drawImage(artCanvas(gs.foam[ph > 0 ? 0 : 1][m], 'terrain'), dx0, sy, tw, th);
+          g.globalAlpha = 1;
+        }
+        if (c.occ[i] === 0)
+          for (const [id, ddx, ddy] of L.decor) {
+            const d = gs.decor[id];
+            const sc = z / S;
+            g.drawImage(artCanvas(d.c, 'foliage'), sx + ddx * sc - d.ax * sc, sy + th / 2 + ddy * sc - d.ay * sc, d.c.width * sc, d.c.height * sc);
+          }
         if (c.trees[i]) this.pushObj(x + y + 1, OK.Tree, i);
         else if (isBarrier(t)) this.pushObj(x + y + 1, OK.Knick, i);
         else if (t === T.TOR) this.pushObj(x + y + 1, OK.Gate, i);
@@ -250,7 +279,7 @@ export class CanvasRenderer extends BaseRenderer {
     const amt = this.c.trees[i];
     const sc = amt < 15 ? 0.75 : 1;
     const jx = ((v & 7) - 3.5) * 2 * this.cam.z, jy = (((v >> 3) & 3) - 1.5) * 2 * this.cam.z;
-    this.drawSprite(this.trees[v % this.trees.length], sx + jx, sy + jy + 4 * this.cam.z, sc, (v & 64) !== 0);
+    this.drawSprite(this.trees[treeIndex(this.c.map, i)], sx + jx, sy + jy + 4 * this.cam.z, sc, (v & 64) !== 0);
   }
 
   private drawKnick(i: number): void {

@@ -5,7 +5,7 @@ import { BUILDINGS, LEVEL_ROMAN, RULES, UNITS, UPGRADES, type BuildingType } fro
 import { FACTION_DEFS } from '../data/factions';
 import { createRenderer, freshCanvas, type RendererPref } from '../render/factory';
 import { CanvasRenderer, Minimap, playerColor, type Placement } from '../render/renderer';
-import { getArtStyle, setArtStyle, type ArtStyle } from '../render/artstyles';
+import { ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle, type ArtStyle } from '../render/artstyles';
 import { loadSettings, saveSettings } from '../storage/save';
 import type { BaseRenderer } from '../render/view';
 import { checkPlacement } from '../sim/rules';
@@ -1014,7 +1014,7 @@ export class Game {
       s.artStyle = next;
       s.artVersion = 2;
       saveSettings(s);
-      this.hud.message('Grafikstil: ' + (next === 'retro' ? 'Retro' : next === 'cartoon' ? 'Modern (Cartoon)' : 'Modern (historisch)'));
+      this.hud.message('Grafikstil: ' + ART_STYLE_NAMES[next]);
     } catch (e) {
       // Notfall-Fallback: Canvas 2D und vorheriges Paket, die Partie läuft weiter.
       setArtStyle(previous);
@@ -1037,9 +1037,7 @@ export class Game {
       <div class="menu-col">
         <button class="btn" data-a="resume">Weiterspielen</button>
         <div class="row"><label>Grafikstil</label><select data-f="artStyle">
-          <option value="retro" ${getArtStyle() === 'retro' ? 'selected' : ''}>Retro · Pixel-Strategie (AoE II / RA2)</option>
-          <option value="realistic" ${getArtStyle() === 'realistic' ? 'selected' : ''}>Modern · historisch</option>
-          <option value="cartoon" ${getArtStyle() === 'cartoon' ? 'selected' : ''}>Modern · Cartoon</option>
+          ${artStyleOptions(getArtStyle())}
         </select></div>
         ${this.opts.onSave ? '<button class="btn" data-a="save">Spiel speichern</button>' : ''}
         <button class="btn" data-a="help">Steuerung</button>
@@ -1057,7 +1055,7 @@ export class Game {
           artSelect.disabled = false;
           artSelect.value = getArtStyle();
           const msg = el.querySelector('[data-msg]');
-          if (msg) msg.textContent = 'Grafikstil: ' + (getArtStyle() === 'retro' ? 'Retro' : getArtStyle() === 'cartoon' ? 'Modern (Cartoon)' : 'Modern (historisch)');
+          if (msg) msg.textContent = 'Grafikstil: ' + ART_STYLE_NAMES[getArtStyle()];
         }
       });
     });

@@ -8,7 +8,7 @@ import { isMapId, type MapId } from '../sim/map';
 const SETTINGS_KEY = 'angeln-settings-v1';
 const SAVE_KEY = 'angeln-save-v1';
 const AUTO_KEY = 'angeln-autosave-v1';
-const ART_VERSION = 2;
+const ART_VERSION = 3; // 3: neue gemalte Grafik als Standard
 
 export interface Settings {
   name: string;

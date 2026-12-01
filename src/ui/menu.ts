@@ -9,7 +9,7 @@ import { PROTOCOL_VERSION, parseGuestMsg, parseHostMsg, seated, type HostMsg, ty
 import { Room, RoomError, cleanCode, formatCode } from '../net/rooms';
 import { SignalError } from '../net/signal';
 import { createRenderer } from '../render/factory';
-import { getArtStyle, setArtStyle } from '../render/artstyles';
+import { ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle } from '../render/artstyles';
 import type { BaseRenderer } from '../render/view';
 import { PLAYER_COLORS, PLAYER_COLOR_NAMES, portrait } from '../render/sprites';
 import { FACTIONS, FACTION_DEFS, type FactionId } from '../data/factions';
@@ -364,7 +364,7 @@ export class Menu {
         setArtStyle(style);
         const building = portrait('b', 'wohnhaus', PLAYER_COLORS[0], 'angeln');
         const worker = portrait('u', 'arbeiter', PLAYER_COLORS[0], 'angeln');
-        const name = style === 'retro' ? 'Retro' : style === 'realistic' ? 'Modern · historisch' : 'Modern · Cartoon';
+        const name = ART_STYLE_NAMES[style].split(' · ')[0];
         const hint = style === 'retro' ? 'Pixelraster, Konturen & klassische RTS-Palette' : style === 'realistic' ? 'Feine Materialien & natürliche Proportionen' : 'Runde Formen & klare Farbakzente';
         return '<button class="art-preview" type="button" data-art="' + style + '" aria-pressed="' +
           (this.settings.artStyle === style) + '"><span class="art-images"><img src="' + building + '" alt="Wohnhaus ' +
@@ -381,7 +381,7 @@ export class Menu {
     const previews = this.artPreview();
     const box = this.show(`<h2>Einstellungen &amp; Netzwerk</h2>
       <div class="row"><label>Spielername</label><input type="text" data-f="name" maxlength="20" value="${esc(this.settings.name)}"></div>
-      <div class="row"><label>Grafikstil</label><select data-f="artStyle"><option value="retro" ${this.settings.artStyle === 'retro' ? 'selected' : ''}>Retro · Pixel-Strategie (AoE II / RA2)</option><option value="realistic" ${this.settings.artStyle === 'realistic' ? 'selected' : ''}>Modern · historisch</option><option value="cartoon" ${this.settings.artStyle === 'cartoon' ? 'selected' : ''}>Modern · Cartoon</option></select></div>
+      <div class="row"><label>Grafikstil</label><select data-f="artStyle">${artStyleOptions(this.settings.artStyle)}</select></div>
       <div class="art-preview-grid" aria-label="Grafikvorschau">${previews}</div>
       <p class="note">Die Vorschau zeigt dieselben Einheiten und Gebäude mit unterschiedlichen Materialien und Formen. Die Spielregeln bleiben gleich.</p>
       <div class="row"><label>Grafiktechnik</label><select data-f="renderer"><option value="auto" ${this.settings.renderer === 'auto' ? 'selected' : ''}>WebGL (PixiJS) – empfohlen</option><option value="canvas" ${this.settings.renderer === 'canvas' ? 'selected' : ''}>Canvas 2D (Rückfall für alte Grafiktreiber)</option></select></div>

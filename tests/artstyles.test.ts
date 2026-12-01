@@ -3,9 +3,11 @@ import { ART_STYLE_NAMES, getArtStyle, parseArtStyle, setArtStyle } from '../src
 
 describe('Grafikpakete', () => {
   it('liest alte und fehlerhafte Einstellungen kompatibel', () => {
-    expect(parseArtStyle(undefined)).toBe('retro');
-    expect(parseArtStyle('unbekannt')).toBe('retro');
+    // Standard ist seit der Grafiküberarbeitung der gemalte Stil
+    expect(parseArtStyle(undefined)).toBe('realistic');
+    expect(parseArtStyle('unbekannt')).toBe('realistic');
     expect(parseArtStyle('cartoon')).toBe('cartoon');
+    expect(parseArtStyle('retro')).toBe('retro');
   });
   it('kann umschalten, ohne den Spielzustand zu verändern', () => {
     const before = getArtStyle();

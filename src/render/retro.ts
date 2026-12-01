@@ -91,7 +91,8 @@ export function retroProcess(src: Uint8ClampedArray, w: number, h: number, opt: 
   const gw = Math.ceil(w / b), gh = Math.ceil(h / b);
   const cat = opt.category;
   const ground = cat === 'terrain';
-  const outline = cat !== 'terrain';
+  const overlay = cat === 'overlay';
+  const outline = cat !== 'terrain' && cat !== 'overlay';
   const dither = 0;
 
   // 1) Raster füllen
@@ -120,6 +121,10 @@ export function retroProcess(src: Uint8ClampedArray, w: number, h: number, opt: 
       const lum = r * 0.299 + g * 0.587 + bl * 0.114;
       if (ground) {
         // Gelände: jede Berührung zählt als deckend, damit zwischen den Rauten keine Lücken bleiben.
+        ca[gi] = 2;
+      } else if (overlay) {
+        // Übergänge/Brandung: halb deckende Blöcke zählen, schwächere entfallen (harte Pixelkante statt Verlauf)
+        if (alpha < 0.5) continue;
         ca[gi] = 2;
       } else if (alpha < 0.12) {
         continue;
@@ -202,36 +207,11 @@ export function retroProcess(src: Uint8ClampedArray, w: number, h: number, opt: 
   return out;
 }
 
-/** Malen im Realistic-Stil: subtile Textur, weiches Licht, feine Kornstruktur.
- *  Keine harten Kanten, aber klare Beleuchtung und natürliche Materialfarben. */
-export function paintRealistic(data: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(data.length);
-  const clamp8 = (n: number): number => Math.max(0, Math.min(255, n));
-  const hash = (x: number, y: number): number => (Math.imul(x + 11, 374761393) ^ Math.imul(y + 17, 668265263)) >>> 0;
-  for (let y = 0; y < h; y++) {
-    const row = y * w * 4;
-    for (let x = 0; x < w; x++) {
-      const i = row + x * 4;
-      const a = data[i + 3];
-      if (a === 0) continue;
-      let r = data[i], g = data[i + 1], b = data[i + 2];
-      // Feine, deterministische Körnung statt grobem Dithering
-      const grain = (((hash(x, y) ^ (hash(x, y) >>> 13)) >>> 0) % 9) - 4;
-      // Warme Lichtkante oben/links, kühle Abschattung rechts/unten
-      const shadeTop = 1.04 - 0.04 * (y / Math.max(1, h));
-      const shadeSide = 1.02 - 0.05 * (x / Math.max(1, w));
-      r = clamp8(((r - 118) * 1.08 + 118 + grain + 4) * shadeTop * shadeSide);
-      g = clamp8(((g - 118) * 1.08 + 118 + grain * 0.7 + 2) * shadeTop * shadeSide);
-      b = clamp8(((b - 118) * 1.08 + 118 + grain * 0.4 - 2) * shadeTop * shadeSide);
-      out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = a;
-    }
-  }
-  return out;
-}
-
 /** Malen im Cartoon-Stil: große zusammenhängende Farbflächen, klare Licht/Schatten-Trennung.
  *  Keine Körnung, kräftige aber abgestimmte Farben, klare Konturen. */
-export function paintCartoon(data: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray {
+export function paintCartoon(data: Uint8ClampedArray, w: number, h: number, category: ArtCategory = 'sprite'): Uint8ClampedArray {
+  // Bodenkacheln ohne Verlauf je Bild, sonst würden die Kachelkanten sichtbar
+  const flat = category === 'terrain' || category === 'overlay';
   const out = new Uint8ClampedArray(data.length);
   const clamp8 = (n: number): number => Math.max(0, Math.min(255, n));
   for (let y = 0; y < h; y++) {
@@ -245,7 +225,7 @@ export function paintCartoon(data: Uint8ClampedArray, w: number, h: number): Uin
       const step = 32;
       const quant = (v: number): number => clamp8(Math.round(clamp8(v) / step) * step);
       // Klare Licht-Schatten-Trennung: oben links hell, rechts unten dunkel
-      const light = 1.06 - 0.07 * (y / Math.max(1, h)) - 0.03 * (x / Math.max(1, w));
+      const light = flat ? 1.02 : 1.06 - 0.07 * (y / Math.max(1, h)) - 0.03 * (x / Math.max(1, w));
       r = quant((r * 1.18 + 6) * light);
       g = quant((g * 1.18 + 6) * light);
       b = quant((b * 1.18 + 6) * light);

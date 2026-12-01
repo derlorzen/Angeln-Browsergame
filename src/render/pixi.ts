@@ -8,9 +8,11 @@ import { T, isBarrier, isWater } from '../sim/map';
 import { barrierMask, barrierStyle, ditchMask, gateAlongX } from './terrainmask';
 import { S, TH, TW, canvas as mkCanvas, prng } from './draw';
 import {
-  buildingSprite, lookAge, foundationSprite, makeGate, makeKnicks, makeTerrain, makeTrees, unitFrame, unitSprites, type BuildingSprite,
+  buildingSprite, lookAge, foundationSprite, makeGate, makeKnicks, makeTrees, unitFrame, unitSprites, type BuildingSprite,
   type Sprite as CSprite,
 } from './sprites';
+import { treeIndex } from './trees';
+import { GK, KINDS, MASKS, VARIANTS, groundKinds, makeGround, roadMask, tileLayer, waterDepth } from './ground';
 import { BaseRenderer, UNIT_SCALE, playerColor, type UIOverlay } from './view';
 import { artCanvas, isRetro, type ArtCategory } from './artstyles';
 
@@ -59,6 +61,19 @@ function atlas(list: HTMLCanvasElement[], category: ArtCategory = 'sprite'): Tex
   return list.map((c, k) => new Texture({ source: base.source, frame: new Rectangle(pos[k][0], pos[k][1], c.width, c.height) }));
 }
 
+interface Chunk {
+  c: Container;
+  cx: number;
+  cy: number;
+  waves: { s: Sprite; v: number }[];
+  foam: { s: Sprite; m: number; v: number }[];
+  decor: { s: Sprite; i: number }[];
+  ix0: number;
+  ix1: number;
+  iy0: number;
+  iy1: number;
+}
+
 function hex(col: string): number {
   if (col.startsWith('#')) return parseInt(col.slice(1), 16);
   const m = /(\d+),\s*(\d+),\s*(\d+)/.exec(col);
@@ -94,10 +109,10 @@ export class PixiRenderer extends BaseRenderer {
   private labels = new Container();
   private screen = new Container();
   private screenG = new Graphics();
-  private chunks: { c: Container; base: Container; waves: Container; ix0: number; ix1: number; iy0: number; iy1: number }[] = [];
-  private groundSpr: Sprite[] = [];
-  private waveSpr: { s: Sprite; v: number }[] = [];
-  private tGround!: Record<'gras' | 'lehm' | 'ufer' | 'moor' | 'wasser' | 'flach' | 'feld' | 'wave' | 'road' | 'heide' | 'watt' | 'ditch', Texture[]>;
+  private chunks: Chunk[] = [];
+  private gt!: { base: Texture[][]; over: (Texture | null)[][]; foam: Texture[][]; wave: Texture[]; road: Texture[]; ditch: Texture[]; decor: { t: Texture; ax: number; ay: number }[] };
+  private kinds!: Uint8Array;
+  private depth!: Uint8Array;
   private trees: { i: number; s: Sprite }[] = [];
   private treeTex: Texture[] = [];
   private treeSprites: CSprite[] = [];
@@ -140,17 +155,26 @@ export class PixiRenderer extends BaseRenderer {
     });
     this.app.ticker?.stop();
     const c = this.c;
-    // Geländetexturen in einen Atlas packen
-    const t = makeTerrain();
-    const groups = [t.gras, t.lehm, t.ufer, t.moor, t.wasser, t.flach, t.feld, t.wave, t.road, t.heide, t.watt, t.ditch];
-    const all = atlas(groups.flat(), 'terrain');
+    // Geländebilder in einen Atlas packen: Grundtexturen, Überblendungen, Brandung, Wellen, Wege, Gräben, Bodendetails
+    const gs = makeGround();
+    const overList = gs.overlay.flat().filter((o): o is HTMLCanvasElement => !!o);
+    const groups = [gs.base.flat(), overList, gs.foam.flat(), gs.wave, gs.road, gs.ditch];
+    const all = atlas([...groups.flat(), ...gs.decor.map((d) => d.c)], 'terrain');
     let k = 0;
     const take = (n: number) => all.slice(k, (k += n));
-    this.tGround = {
-      gras: take(t.gras.length), lehm: take(t.lehm.length), ufer: take(t.ufer.length), moor: take(t.moor.length),
-      wasser: take(t.wasser.length), flach: take(t.flach.length), feld: take(t.feld.length), wave: take(t.wave.length), road: take(t.road.length),
-      heide: take(t.heide.length), watt: take(t.watt.length), ditch: take(t.ditch.length),
+    const base: Texture[][] = [];
+    for (let kk = 0; kk < KINDS; kk++) base.push(take(VARIANTS));
+    const overT = take(overList.length);
+    let oi = 0;
+    const over = gs.overlay.map((row) => row.map((o) => (o ? overT[oi++] : null)));
+    const foamT = take(gs.foam.flat().length);
+    const foam = [foamT.slice(0, MASKS), foamT.slice(MASKS)];
+    this.gt = {
+      base, over, foam, wave: take(gs.wave.length), road: take(gs.road.length), ditch: take(gs.ditch.length),
+      decor: gs.decor.map((d) => ({ t: all[k++], ax: d.ax / d.c.width, ay: d.ay / d.c.height })),
     };
+    this.depth = waterDepth(c.map);
+    this.kinds = groundKinds(c.map, c.fieldOcc);
     // Bäume, Knicks, Tore
     this.treeSprites = makeTrees();
     const knicks = makeKnicks();
@@ -176,8 +200,9 @@ export class PixiRenderer extends BaseRenderer {
       const x = i % W, y = Math.floor(i / W);
       const v = variant[i];
       if (c.trees[i]) {
-        const ts = this.treeSprites[v % this.treeSprites.length];
-        const s = new Sprite(this.treeTex[v % this.treeTex.length]);
+        const ti = treeIndex(c.map, i);
+        const ts = this.treeSprites[ti];
+        const s = new Sprite(this.treeTex[ti]);
         s.anchor.set((ts.ax * S) / ts.c.width, (ts.ay * S) / ts.c.height);
         const jx = ((v & 7) - 3.5) * 2, jy = (((v >> 3) & 3) - 1.5) * 2;
         s.position.set(isoX(x + 0.5, y + 0.5) + jx, isoY(x + 0.5, y + 0.5) + jy + 4);
@@ -271,67 +296,88 @@ export class PixiRenderer extends BaseRenderer {
     return cv;
   }
 
-  private groundTex(i: number): Texture {
-    const c = this.c, t = c.map.terrain[i], v = c.map.variant[i], G = this.tGround;
-    if (c.fieldOcc[i]) return G.feld[v % 3];
-    switch (t) {
-      case T.WASSER: return G.wasser[v & 3];
-      case T.FLACH: return G.flach[v & 1];
-      case T.UFER: return G.ufer[v % 3];
-      case T.MOOR: return G.moor[v % 3];
-      case T.LEHM: return G.lehm[v & 1];
-      case T.HEIDE: return G.heide[v % 3];
-      case T.WATT: return G.watt[v % 3];
-      default: return G.gras[v & 3];
-    }
+  /** Baut den Boden eines 8×8-Chunks: Grundbild (eingefärbt), Überblendungen, Wege/Gräben, Brandung, Wellen, Details. */
+  private buildChunk(ch: Chunk): void {
+    const c = this.c, { w: W, h: H, terrain } = c.map, G = this.gt;
+    ch.c.removeChildren().forEach((o) => o.destroy());
+    ch.waves = [];
+    ch.foam = [];
+    ch.decor = [];
+    const base = new Container(), waves = new Container(), decor = new Container();
+    ch.c.addChild(base, waves, decor);
+    const tileSprite = (t: Texture, x: number, y: number, parent: Container, tint = 0xffffff, overlap = false) => {
+      const s = new Sprite(t);
+      if (overlap) {
+        s.position.set(isoX(x, y) - HW - 0.5, isoY(x, y) - 0.5);
+        s.scale.set((TW + 1) / (TW * S), (TH + 1) / (TH * S));
+      } else {
+        s.position.set(isoX(x, y) - HW, isoY(x, y));
+        s.scale.set(1 / S);
+      }
+      s.tint = tint;
+      parent.addChild(s);
+      return s;
+    };
+    for (let y = ch.cy; y < Math.min(H, ch.cy + CHUNK); y++)
+      for (let x = ch.cx; x < Math.min(W, ch.cx + CHUNK); x++) {
+        const i = y * W + x;
+        const L = tileLayer(c.map, this.kinds, this.depth, i);
+        tileSprite(G.base[L.kind][L.variant], x, y, base, L.tint, true);
+        for (const o of L.over) {
+          const t = G.over[Math.floor(o / MASKS)][o % MASKS];
+          if (t) tileSprite(t, x, y, base, L.tint);
+        }
+        const t = terrain[i];
+        if (t === T.GRABEN) tileSprite(G.ditch[ditchMask(c.map, x, y)], x, y, base);
+        else if (t === T.WEG || t === T.TOR) tileSprite(G.road[roadMask(c.map, x, y)], x, y, base);
+        if (isWater(t)) {
+          const ws = tileSprite(G.wave[0], x, y, waves);
+          ws.alpha = L.kind === GK.SHALLOW ? 0.55 : 0.8;
+          ch.waves.push({ s: ws, v: c.map.variant[i] });
+        }
+        for (const m of L.foam) ch.foam.push({ s: tileSprite(G.foam[0][m], x, y, waves), m, v: c.map.variant[i] });
+        for (const [id, dx, dy] of L.decor) {
+          const d = G.decor[id];
+          const s = new Sprite(d.t);
+          s.anchor.set(d.ax, d.ay);
+          s.scale.set(((c.map.variant[i] & 32) ? -1 : 1) / S, 1 / S);
+          s.position.set(isoX(x + 0.5, y + 0.5) + dx / S, isoY(x + 0.5, y + 0.5) + dy / S);
+          s.tint = L.kind === GK.GRASS ? L.tint : 0xffffff;
+          decor.addChild(s);
+          ch.decor.push({ s, i });
+        }
+      }
   }
 
   private buildGround(): void {
-    const { w: W, h: H, terrain } = this.c.map;
-    const road = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && (terrain[y * W + x] === T.WEG || terrain[y * W + x] === T.TOR);
+    const { w: W, h: H } = this.c.map;
     for (let cy = 0; cy < H; cy += CHUNK)
       for (let cx = 0; cx < W; cx += CHUNK) {
-        const cont = new Container();
-        const base = new Container();
-        const waves = new Container();
-        cont.addChild(base, waves);
-        for (let y = cy; y < Math.min(H, cy + CHUNK); y++)
-          for (let x = cx; x < Math.min(W, cx + CHUNK); x++) {
-            const i = y * W + x;
-            const s = new Sprite(this.groundTex(i));
-            s.position.set(isoX(x, y) - HW - 0.5, isoY(x, y) - 0.5);
-            s.scale.set((TW + 1) / (TW * S), (TH + 1) / (TH * S));
-            base.addChild(s);
-            this.groundSpr[i] = s;
-            const t = terrain[i];
-            if (t === T.GRABEN) {
-              const ds = new Sprite(this.tGround.ditch[ditchMask(this.c.map, x, y)]);
-              ds.position.set(isoX(x, y) - HW, isoY(x, y));
-              ds.scale.set(1 / S);
-              base.addChild(ds);
-            } else if (t === T.WEG || t === T.TOR) {
-              let m = 0;
-              if (road(x + 1, y)) m |= 1;
-              if (road(x - 1, y)) m |= 2;
-              if (road(x, y + 1)) m |= 4;
-              if (road(x, y - 1)) m |= 8;
-              const rs = new Sprite(this.tGround.road[m]);
-              rs.position.set(isoX(x, y) - HW, isoY(x, y));
-              rs.scale.set(1 / S);
-              base.addChild(rs);
-            } else if (isWater(t)) {
-              const ws = new Sprite(this.tGround.wave[0]);
-              ws.position.set(isoX(x, y) - HW, isoY(x, y));
-              ws.scale.set(1 / S);
-              ws.alpha = t === T.FLACH ? 0.5 : 0.7;
-              waves.addChild(ws);
-              this.waveSpr.push({ s: ws, v: this.c.map.variant[i] });
-            }
-          }
-        this.ground.addChild(cont);
         const x1 = Math.min(W, cx + CHUNK), y1 = Math.min(H, cy + CHUNK);
-        this.chunks.push({ c: cont, base, waves, ix0: isoX(cx, y1) - HW, ix1: isoX(x1, cy) + HW, iy0: isoY(cx, cy), iy1: isoY(x1, y1) + TH });
+        const ch: Chunk = { c: new Container(), cx, cy, waves: [], foam: [], decor: [], ix0: isoX(cx, y1) - HW, ix1: isoX(x1, cy) + HW, iy0: isoY(cx, cy), iy1: isoY(x1, y1) + TH };
+        this.buildChunk(ch);
+        this.ground.addChild(ch.c);
+        this.chunks.push(ch);
       }
+  }
+
+  /** Felder entstehen oder verschwinden: nur betroffene Chunks (samt Nachbarkacheln für die Überblendung) neu bauen. */
+  private refreshFields(): void {
+    const c = this.c, { w: W, h: H } = c.map;
+    const next = groundKinds(c.map, c.fieldOcc);
+    const dirty = new Set<number>();
+    const perRow = Math.ceil(W / CHUNK);
+    for (let i = 0; i < next.length; i++) {
+      if (next[i] === this.kinds[i]) continue;
+      const x = i % W, y = (i / W) | 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < W && yy < H) dirty.add(Math.floor(yy / CHUNK) * perRow + Math.floor(xx / CHUNK));
+        }
+    }
+    this.kinds = next;
+    for (const k of dirty) this.buildChunk(this.chunks[k]);
   }
 
   resize(w: number, h: number): void {
@@ -378,21 +424,22 @@ export class PixiRenderer extends BaseRenderer {
     void x1;
     void y0;
     void y1;
-    // Felder (Bauernhöfe) aktualisieren: nur geänderte Kacheln, betroffene Chunk-Texturen neu erzeugen
+    // Felder (Bauernhöfe) aktualisieren; Bodendetails unter Gebäuden ausblenden
     if (this.occVersion !== c.occVersion) {
       this.occVersion = c.occVersion;
-      const dirty = new Set<Container>();
-      for (let i = 0; i < this.groundSpr.length; i++) {
-        const t = this.groundTex(i);
-        if (this.groundSpr[i].texture !== t) {
-          this.groundSpr[i].texture = t;
-          dirty.add(this.groundSpr[i].parent!);
-        }
-      }
-      void dirty;
+      this.refreshFields();
+      for (const ch of this.chunks) for (const d of ch.decor) d.s.visible = c.occ[d.i] === 0;
     }
     const wf = Math.floor(now / 450);
-    for (const ws of this.waveSpr) if (ws.s.parent?.visible) ws.s.texture = this.tGround.wave[(wf + ws.v) & 3];
+    for (const ch of this.chunks) {
+      if (!ch.c.visible) continue;
+      for (const ws of ch.waves) ws.s.texture = this.gt.wave[(wf + ws.v) & 3];
+      for (const f of ch.foam) {
+        const ph = Math.sin(now / 900 + (f.v & 15) * 0.4);
+        f.s.texture = this.gt.foam[ph > 0 ? 0 : 1][f.m];
+        f.s.alpha = 0.55 + 0.45 * Math.abs(ph);
+      }
+    }
 
     // statische Objekte: nur im Bild und erkundet
     for (const tr of this.trees) {

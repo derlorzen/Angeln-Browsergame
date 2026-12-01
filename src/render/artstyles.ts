@@ -1,16 +1,23 @@
-// Zwei echte, getrennte Zeichenstile mit gemeinsamer Sprite-Geometrie.
+// Drei Zeichenstile mit gemeinsamer Sprite-Geometrie: „Gemalt“ zeigt die prozedural gemalten Bilder unverändert
+// (Standard), „Retro“ setzt sie in grobe Pixel mit fester Palette um, „Cartoon“ in große Farbflächen.
 // Zusätzliche geometrische Unterschiede kommen aus draw.ts, sprites.ts und units.ts.
-import { paintCartoon, paintRealistic, retroProcess } from './retro';
+import { paintCartoon, retroProcess } from './retro';
 
 export type ArtStyle = 'retro' | 'realistic' | 'cartoon';
-export const DEFAULT_ART_STYLE: ArtStyle = 'retro';
-export type ArtCategory = 'terrain' | 'building' | 'unit' | 'foliage' | 'sprite';
+export const DEFAULT_ART_STYLE: ArtStyle = 'realistic';
+/** overlay: halbtransparente Bodenbilder (Übergänge, Brandung, Wellen, Wege) – im Retro-Stil ohne Kontur, Deckkraft gestuft. */
+export type ArtCategory = 'terrain' | 'overlay' | 'building' | 'unit' | 'foliage' | 'sprite';
 
 export const ART_STYLE_NAMES: Record<ArtStyle, string> = {
   retro: 'Retro · Pixel-Strategie (AoE II / RA2)',
-  realistic: 'Modern · historisch, atmosphärisch',
-  cartoon: 'Modern · Cartoon, farbenfroh',
+  realistic: 'Gemalt · detailreich (Standard)',
+  cartoon: 'Cartoon · große Farbflächen',
 };
+
+/** Auswahlliste für Einstellungen (Standard zuerst). */
+export function artStyleOptions(sel: ArtStyle): string {
+  return (['realistic', 'retro', 'cartoon'] as const).map((s) => `<option value="${s}" ${s === sel ? 'selected' : ''}>${ART_STYLE_NAMES[s]}</option>`).join('');
+}
 
 export function parseArtStyle(value: unknown): ArtStyle {
   return value === 'cartoon' || value === 'realistic' || value === 'retro' ? value : DEFAULT_ART_STYLE;
@@ -29,7 +36,7 @@ const imageCaches = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement
 
 /** Retro-Pixelgröße je Spriteklasse; Gelände ist gröber, damit natürliche Mikrotextur nicht als Rauschen erscheint. */
 export function retroBlockSize(category: ArtCategory): number {
-  if (category === 'terrain') return 8;
+  if (category === 'terrain' || category === 'overlay') return 8;
   if (category === 'unit') return 4;
   return 4;
 }
@@ -42,6 +49,7 @@ export function tagArtCanvas<T extends HTMLCanvasElement>(source: T, category: A
 
 /** Verarbeitet Materialien und Objektsilhouetten, mit identischen Pixelmaßen und Ankern. */
 export function artCanvas(source: HTMLCanvasElement, category: ArtCategory = 'sprite'): HTMLCanvasElement {
+  if (currentStyle === 'realistic') return source; // Gemalt: Originalbilder
   const material = sourceCategory.get(source) ?? category;
   const key = currentStyle + ':' + material;
   let cache = imageCaches.get(key);
@@ -51,7 +59,6 @@ export function artCanvas(source: HTMLCanvasElement, category: ArtCategory = 'sp
   }
   const found = cache.get(source);
   if (found) return found;
-
   const output = document.createElement('canvas');
   output.width = source.width;
   output.height = source.height;
@@ -59,29 +66,13 @@ export function artCanvas(source: HTMLCanvasElement, category: ArtCategory = 'sp
   if (!g) return source;
   g.drawImage(source, 0, 0);
   const img = g.getImageData(0, 0, output.width, output.height);
-  const data = img.data;
-    if (currentStyle === 'retro') {
-      // Retro: harte Kanten, blockiges Dithering, harte Alphakanten
-      const processed = retroProcess(data, output.width, output.height, { block: retroBlockSize(material), category: material });
-      data.set(processed);
-      g.putImageData(img, 0, 0);
-      cache.set(source, output);
-      return output;
-    }
-    else if (currentStyle === 'realistic') {
-      // Realistic: subtile Textur, feine Kornstruktur, warme Lichtkante
-      const processed = paintRealistic(data, output.width, output.height);
-      data.set(processed);
-      g.putImageData(img, 0, 0);
-      cache.set(source, output);
-      return output;
-    }
-    else {
-      // Cartoon: große Farbflächen, klare Licht/Schatten-Trennung, keine Körnung
-      const processed = paintCartoon(data, output.width, output.height);
-      data.set(processed);
-      g.putImageData(img, 0, 0);
-      cache.set(source, output);
-      return output;
-    }
+  const processed = currentStyle === 'retro'
+    // Retro: harte Kanten, feste Palette, dunkle Konturen
+    ? retroProcess(img.data, output.width, output.height, { block: retroBlockSize(material), category: material })
+    // Cartoon: große Farbflächen, klare Licht/Schatten-Trennung
+    : paintCartoon(img.data, output.width, output.height, material);
+  img.data.set(processed);
+  g.putImageData(img, 0, 0);
+  cache.set(source, output);
+  return output;
 }
