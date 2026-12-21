@@ -33,6 +33,7 @@ export class ClientState {
   winner = -1;
   winReason = '';
   goal = 0;
+  campaign = false;
   events: SimEvent[] = [];
   visVersion = 0;
   occVersion = 0;
@@ -70,6 +71,7 @@ export class ClientState {
   }
   /** Spiegel der Prüfung für den Zeitalter-Aufstieg */
   ageBlock(b: CBuilding): string | null {
+    if (this.campaign) return 'Die Chronik spielt im 17. Jahrhundert.';
     if (b.t !== 'dorfzentrum' || b.o !== this.me) return 'Nur im eigenen Dorfzentrum.';
     if (!b.b) return 'Das Dorfzentrum ist noch nicht fertig.';
     const age = this.age(this.me);

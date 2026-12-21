@@ -566,3 +566,55 @@ input, textarea { user-select: text; }
   .shortcuts .cmd img { position: static; transform: none; width: 26px; height: 26px; }
   .shortcuts .cmd .lbl { position: static; font-size: 13px; background: none; padding: 0; }
 }
+
+/* Chronik und Wirtschaft */
+.chronicle { display: grid; grid-template-columns: minmax(178px, 30%) 1fr; gap: 18px; margin: 18px 0; }
+.chronicle nav { display: flex; flex-direction: column; gap: 8px; }
+.chronicle .btn { padding: 10px; text-align: left; }
+#screen-menu .chronicle .btn[aria-pressed=true] { border-color: var(--gold); color: var(--gold); box-shadow: inset 4px 0 var(--gold); }
+.chronicle article { background: #e7d6a8 var(--tex-parch, none); color: #382919; padding: 18px; font-size: 16px; }
+.chronicle article h3 { color: #5c371c; text-shadow: none; margin-top: 6px; }
+.chronicle article img { width: 21%; float: right; margin-left: 8px; }
+.chronicle p, .mission p { margin: 6px 0 12px; }
+.ledger-head { z-index: 3; position: sticky; top: -1px; display: flex; align-items: center; justify-content: space-between; background: #122831; padding: 6px 10px; }
+.ledger-head h2 { margin: 0; }
+.mission { padding: 12px; border-left: 3px solid var(--brass); background: #0002; margin-top: 10px; }
+.objective { display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; align-items: center; }
+.objective progress { width: 100%; accent-color: #8ebc89; }
+.stock { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 14px 0; }
+.stock img { width: 25px; height: 25px; vertical-align: middle; margin-right: 4px; }
+.stock b { display: block; padding-left: 29px; }
+.ledger-row { display: grid; width: 100%; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 12px; text-align: left; color: var(--text); font: inherit; background: #0002; border: 0; border-top: 1px solid #aa915d66; padding: 9px; cursor: pointer; }
+.ledger-row small { display: block; color: var(--muted); }
+.ledger-row span + span { color: #b6e4b7; }
+.ledger-row.warn span + span { color: #ffce81; }
+.ledger-row:hover { background: #ffe19818; }
+#topbar [data-act=economy] b:empty { display: none; }
+@media (max-width: 1330px) { #topbar [data-act=economy] span { display: none; } }
+@media (max-width: 620px) {
+  .chronicle { grid-template-columns: 1fr; gap: 12px; }
+  .chronicle nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .chronicle nav .btn { padding: 6px; font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+  .stock { grid-template-columns: repeat(2, 1fr); }
+  #topbar [data-act=economy] { min-width: 40px; }
+  .ledger-row { gap: 6px; padding: 8px 4px; }
+}
+@media (max-width: 390px) {
+  #topbar .btn { padding-inline: 5px; }
+  #netinfo { max-width: 30px; }
+  #clock { font-size: 12px; }
+}
+#screen-menu .chronicle .btn:disabled { opacity: 1; filter: none; color: #c4c6bc; border-color: #687373; }
+.chronicle article > div::before { content: ''; display: inline-block; width: 7px; height: 7px; background: #865424; margin: 0 9px 2px 3px; transform: rotate(45deg); }
+#dialog .panel:has([data-ledger]) { background: linear-gradient(110deg, #16363e, #081922); }
+@media (max-width: 620px) {
+  .chronicle nav .btn { text-align: center; }
+  .chronicle nav .btn span { display: none; }
+  .menu-box:has(.chronicle) .row { position: sticky; bottom: -1px; margin: 0; padding: 8px; background: #11262f; justify-content: space-between; }
+  .chronicle article { padding: 12px; }
+}
+@media (max-width: 360px) {
+  #topbar .btn[data-act=menu] img { display: none; }
+  #topbar .btn { padding-inline: 4px; }
+}
+.coast { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

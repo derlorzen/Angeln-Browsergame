@@ -1,3 +1,4 @@
+import { Ambience } from './ambience';
 // WebAudio mit lokalen Kenney-Samples und synthetischen Klängen als Rückfall.
 type SoundName =
   | 'page' | 'click' | 'chop' | 'build' | 'built' | 'hit' | 'shot' | 'die' | 'alarm' | 'trained' | 'error' | 'coin' | 'win' | 'lose'
@@ -71,6 +72,18 @@ export class Sound {
       this.ctx = null;
     }
     return this.ctx;
+  }
+
+  private ambient?: Ambience;
+  landscape(active: boolean, water: number, homes: boolean, rain: number, night: number) {
+    const enabled = active && !this.muted && !!this.volume;
+    if (enabled && this.ctx?.state === 'running' && this.master) this.ambient ??= new Ambience(this.ctx, this.master);
+    this.ambient?.update(enabled, water, homes, rain, night);
+  }
+
+  stopAmbience() {
+    this.ambient?.destroy();
+    this.ambient = undefined;
   }
 
   unlock(): void {

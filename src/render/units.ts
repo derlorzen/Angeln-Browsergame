@@ -7,7 +7,7 @@ import { getArtStyle, tagArtCanvas } from './artstyles';
 import type { Sprite } from './sprites';
 
 export const UNIT_RES = 4; // Pixel je 1x-Pixel
-export const UNIT_FRAMES = 7; // 0 Stand, 1–4 Gehen, 5–6 Arbeiten/Kämpfen
+export const UNIT_FRAMES = 9; // 0 Stand, 1–4 Gehen, 5–6 Arbeiten/Kämpfen, 7 Atemzug, 8 Axtschwung
 const W1 = 40, H1 = 46, AX = 20, AY = 40; // Leinwand in 1x-Pixeln, Ankerpunkt = Fuß
 
 const SKIN = '#e2b791';
@@ -57,12 +57,12 @@ function pose(frame: number): Pose {
   if (frame >= 1 && frame <= 4) {
     const ph = ((frame - 1) / 4) * Math.PI * 2;
     return {
-      legL: Math.sin(ph) * 2.6, legR: -Math.sin(ph) * 2.6,
+      legL: Math.sin(ph) * 3.1, legR: -Math.sin(ph) * 3.1,
       liftL: Math.max(0, Math.cos(ph)) * 1.2, liftR: Math.max(0, -Math.cos(ph)) * 1.2,
-      armBack: -Math.sin(ph) * 0.45, bob: Math.abs(Math.cos(ph)) * 0.6,
+      armBack: -Math.sin(ph) * 0.62, bob: Math.abs(Math.cos(ph)) * 0.95,
     };
   }
-  return { legL: -0.6, legR: 0.8, liftL: 0, liftR: 0, armBack: 0.1, bob: 0 };
+  return { legL: -0.6, legR: 0.8, liftL: 0, liftR: 0, armBack: frame === 7 ? .21 : .1, bob: frame === 7 ? .58 : frame === 6 ? -1.3 : frame === 5 ? .68 : 0 };
 }
 
 interface Body {
@@ -500,7 +500,7 @@ export const WORKER_LOOKS = 3;
 function worker(g: Ctx, color: string, f: number, fac: FactionId, look = 0): void {
   shadowUnder(g, 5.5);
   const p = pose(f);
-  const work = f >= 5;
+  const work = f >= 5 && f !== 7;
   const o = outfit('arbeiter', fac, color);
   if (look === 1) o.body = { ...o.body, coat: shade(o.body.coat, -0.28), hair: '#c8a060', beard: o.body.beard ?? '#a8844a' };
   else if (look === 2) o.body = { ...o.body, coat: shade(o.body.coat, 0.2), sleeve: shade(o.body.sleeve, -0.12), hair: '#2e2218', legL: '#4a4034', legR: '#4a4034' };
@@ -524,17 +524,18 @@ function worker(g: Ctx, color: string, f: number, fac: FactionId, look = 0): voi
   if (!work) frontArm(g, sx, sy, sx + 2.2, sy + 3, sx + 3.4, sy + 3.2, o.body.sleeve);
   else {
     const up = f === 5;
-    const hx = up ? sx - 0.5 : sx + 5.2, hy = up ? sy - 6.5 : sy + 4.2;
-    const tx = up ? hx - 3 : hx + 4.5, ty = up ? hy - 3.5 : hy + 2.2;
+    const mid = f === 8;
+    const hx = mid ? sx + 5 : up ? sx - 0.5 : sx + 5.2, hy = mid ? sy - 2.5 : up ? sy - 6.5 : sy + 4.2;
+    const tx = mid ? hx + 3 : up ? hx - 3 : hx + 4.5, ty = mid ? hy - 4 : up ? hy - 3.5 : hy + 2.2;
     limb(g, hx, hy, tx, ty, 0.9, '#7a5634');
     g.fillStyle = '#a9b0b6';
     g.save();
     g.translate(tx, ty);
-    g.rotate(up ? -2.3 : 0.45);
+    g.rotate(mid ? -.9 : up ? -2.3 : 0.45);
     g.fillRect(-0.4, -1.6, 2.6, 3.2);
     g.restore();
     frontArm(g, sx, sy, up ? sx + 1.6 : sx + 3.2, up ? sy - 3 : sy + 1.5, hx, hy, o.body.sleeve);
-    if (!up) {
+    if (!up && !mid) {
       dot(g, tx + 2, ty - 1.5, 0.45, '#d9b878');
       dot(g, tx + 3.2, ty - 0.2, 0.35, '#d9b878');
     }
@@ -1018,6 +1019,10 @@ function horseman(g: Ctx, color: string, f: number, type: UnitType, fac: Faction
 }
 
 function drawUnit(g: Ctx, type: UnitType, color: string, f: number, fac: FactionId, look = 0): void {
+  if (type !== 'arbeiter' && f > 6) {
+    if (f === 7) g.scale(1, 1.018);
+    f = f === 7 ? 0 : 5;
+  }
   switch (type) {
     case 'arbeiter': return worker(g, color, f, fac, look);
     case 'landsknecht':
@@ -1089,6 +1094,7 @@ export function unitSprites(type: UnitType, color: string, fac: FactionId = 'ang
 /** Frame-Auswahl für Animationen (gemeinsam für beide Renderer). */
 export function unitFrame(anim: number, now: number, id: number): number {
   if (anim === 1) return 1 + (Math.floor(now / 130 + id) % 4);
-  if (anim === 2 || anim === 3) return 5 + (Math.floor(now / (anim === 3 ? 260 : 320) + id) % 2);
-  return 0;
+  if (anim === 2) return [5, 5, 8, 6, 6, 8][Math.floor(now / 118 + id * 3) % 6];
+  if (anim === 3) return (now + id * 113) % 550 < 360 ? 5 : 6;
+  return (now + id * 733) % 3100 < 1150 ? 7 : 0;
 }

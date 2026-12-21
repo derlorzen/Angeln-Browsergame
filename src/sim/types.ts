@@ -118,7 +118,7 @@ export type SimEvent =
   | { e: 'err'; p: number; msg: string }
   | { e: 'info'; p: number; msg: string }
   | { e: 'attacked'; p: number; x: number; y: number }
-  | { e: 'sold'; p: number; taler: number; prestige: number }
+  | { e: 'sold'; b?: number; p: number; taler: number; prestige: number }
   | { e: 'moor'; p: number }
   | { e: 'brarup'; p: number }
   | { e: 'defeat'; p: number }

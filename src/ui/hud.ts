@@ -93,6 +93,7 @@ export class Hud {
     const resources = parts.join('');
     parts.length = 0;
     parts.push('<span id="netinfo" class="note"></span><span id="clock">00:00</span>');
+    parts.push(`<button class="btn" data-act="economy" aria-label="Produktion und Aufträge" title="Produktion und Aufträge (P)"><img alt="" src="./kenney/icons/${this.game.opts.campaign ? 'flag' : 'wrench'}.png"><span>Produktion</span><b></b></button>`);
     parts.push('<button class="btn" data-act="help" title="Hilfe (F1)">Hilfe</button><button class="btn" data-act="tut" title="Lehrmeister (F2)">Lehrmeister</button><button class="btn" data-act="mute" title="Ton an/aus (M)">Ton</button><button class="btn" data-act="menu" title="Menü (Esc)"><img alt="" src="./kenney/icons/menuList.png">Menü</button>');
     parts.push('<button class="btn hud-toggle" data-act="hud" aria-label="Untere Spielleiste aus- oder einblenden">Ansicht</button>');
     this.top.innerHTML = `<div class="resources">${resources}</div><div class="top-actions">${parts.join('')}</div>`;
@@ -119,7 +120,7 @@ export class Hud {
   private prestigeTip(): string {
     const c = this.game.client;
     const rows = c.players.map((p) => `${esc(p.name)}: ${p.prestige} Prestige${p.defeated ? ' (besiegt)' : ''}`).join('<br>');
-    return `<h4>Prestige</h4>${c.goal ? `Wirtschaftlicher Sieg bei <b>${c.goal}</b> Prestige.` : 'Kein wirtschaftlicher Sieg in dieser Partie – nur militärisch.'}<br>Prestige gibt es für Warenverkäufe am Markt (${RULES.marketSell.prestige}, mit besetztem ${esc(c.map.marketName)} ${RULES.marketSellControlled.prestige} je ${RULES.marketSell.waren} Waren), für die Besetzung des ${esc(c.map.marketName)} und einmalig für die Erkundung der Fundstelle „${esc(c.map.site.name)}“ (${RULES.moorReward.prestige}).<br><br>${rows}`;
+    return `<h4>Prestige</h4>${c.campaign ? 'Erfüllt die Aufträge der Chronik.' : c.goal ? `Wirtschaftlicher Sieg bei <b>${c.goal}</b> Prestige.` : 'Kein wirtschaftlicher Sieg in dieser Partie – nur militärisch.'}<br>Prestige gibt es für Warenverkäufe am Markt (${RULES.marketSell.prestige}, mit besetztem ${esc(c.map.marketName)} ${RULES.marketSellControlled.prestige} je ${RULES.marketSell.waren} Waren), für die Besetzung des ${esc(c.map.marketName)} und einmalig für die Erkundung der Fundstelle „${esc(c.map.site.name)}“ (${RULES.moorReward.prestige}).<br><br>${rows}`;
   }
 
   private ageTip(): string {
@@ -134,6 +135,7 @@ export class Hud {
     return `<h4>Zeitalter</h4>${rows}${how}<div class="row2 note">Gegner: ${enemies}</div>`;
   }
 
+  private lastGoalTick = -1;
   updateTop(): void {
     const c = this.game.client;
     const me = c.mePlayer;
@@ -160,6 +162,11 @@ export class Hud {
     const pop = this.resEls.get('pop')!;
     pop.querySelector('b')!.textContent = `${me.pop ?? 0}/${me.popCap ?? 0}`;
     pop.classList.toggle('low', (me.pop ?? 0) >= (me.popCap ?? 0));
+    if (this.game.opts.campaign && this.lastGoalTick !== c.tick) {
+      this.lastGoalTick = c.tick;
+      const goals = this.game.opts.campaign.goals();
+      this.top.querySelector('[data-act=economy] b')!.textContent = goals.filter(g => g.value >= g.target).length + '/' + goals.length;
+    }
     const pr = this.resEls.get('prestige')!;
     pr.querySelector('b')!.textContent = c.goal ? `${me.prestige}/${c.goal}` : `${me.prestige}`;
     const bars = pr.querySelectorAll<HTMLElement>('.bar i');
@@ -378,7 +385,7 @@ export class Hud {
     this.sel.innerHTML = `<img class="seal" alt="" src="./kenney/chart/compass.png"><div class="selmain"><div class="name">${esc(me?.name ?? '')}</div>
       <div class="stat">${this.game.touchUI ? '„Wählen“: Objekt antippen. „Rahmen“: mehrere Einheiten wählen.' : 'Nichts ausgewählt. Linksklick wählt aus, Rahmen ziehen wählt mehrere Einheiten.'}</div>
       <div class="stat">${this.game.touchUI ? '„Befehl“: Ziel antippen zum Bewegen, Arbeiten oder Angreifen.' : 'Rechtsklick: bewegen, Holz schlagen, bauen, zuweisen oder angreifen.'}</div>
-      <div class="stat">Ziel: gegnerisches Dorfzentrum zerstören${c.goal ? ` oder ${c.goal} Prestige erreichen` : ''}.</div></div>`;
+      <div class="stat">${c.campaign ? 'Auftragsziele über die Flagge oben öffnen.' : `Ziel: gegnerisches Dorfzentrum zerstören${c.goal ? ' oder ' + c.goal + ' Prestige erreichen' : ''}.`}</div></div>`;
   }
 
   private makeButtons(units: CUnit[], blds: CBuilding[]): CmdButton[] {

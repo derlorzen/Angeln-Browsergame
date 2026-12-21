@@ -1,3 +1,5 @@
+import { loadTown } from '../render/town';
+import { chapters, objectives, progress } from '../data/campaign';
 // Menüs: Hauptmenü, Einzelspiel, Mehrspieler (manueller Code-Austausch + Lobby), Einstellungen, Texte.
 import { sound } from '../audio/sound';
 import { RULES } from '../data/defs';
@@ -34,6 +36,7 @@ const goalOptions = (sel: number) =>
 const autoLabel = (w: World) => {
   const secs = Math.floor(w.tick / RULES.tickRate);
   const me = w.players[0];
+  if (w.opts.chapter !== undefined) return `Chronik · ${chapters[w.opts.chapter].title} · ${Math.floor(secs / 60)} min`;
   return `${MAP_INFO[w.opts.mapId ?? 'schlei'].name} · ${FACTION_DEFS[me.faction].name} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} min`;
 };
 const randomMap = (): MapId => REAL_MAP_IDS[Math.floor(Math.random() * REAL_MAP_IDS.length)];
@@ -55,6 +58,7 @@ export class Menu {
   private lobbyCleanup: (() => void) | null = null;
 
   start(): void {
+    void loadTown();
     this.root.insertAdjacentHTML('afterbegin', chart);
     setArtStyle(this.settings.artStyle);
     // Einladungslink: ?spiel=CODE öffnet direkt „Mit Spielcode beitreten“
@@ -102,6 +106,7 @@ export class Menu {
       <div class="start-actions">
         ${auto ? action('resume', 'next', 'Partie fortsetzen') + `<div class="note">${esc(auto.label ?? '')} · ${new Date(auto.savedAt).toLocaleString('de-DE')}${auto.mp ? '<br>Mehrspieler wird gegen die KI fortgesetzt' : ''}</div>` : ''}
         ${action('sp', 'singleplayer', 'Einzelspiel gegen die KI')}
+        ${action('campaign', 'flag', 'Kampagne · Chronik der Küsten')}
         ${action('load', 'open', 'Spielstand laden', save ? `title="Gespeichert am ${new Date(save.savedAt).toLocaleString('de-DE')}"` : 'disabled title="Kein manueller Spielstand"')}
         <div class="divider">Mehrspieler · 2 bis 4 Spieler</div>
         ${action('host', 'multiplayer', 'Spiel erstellen')}
@@ -128,6 +133,7 @@ export class Menu {
       },
       resume: () => this.resumeAuto(),
       sp: () => this.singleSetup(),
+      campaign: () => this.chronicle(),
       load: () => this.loadGame(),
       host: () => this.hostScreen(),
       join: () => this.joinScreen(),
@@ -277,8 +283,44 @@ export class Menu {
     });
   }
 
+  private chronicle(index = Math.min(progress(), chapters.length - 1)): void {
+    const done = progress();
+    const ch = chapters[index];
+    const box = this.show(`<h2>Chronik der Küsten</h2>
+      <div class="chronicle">
+        <nav>${chapters.map((c, i) => `<button class="btn" data-ch="${i}" aria-pressed="${i === index}" ${i > done ? 'disabled' : ''}>
+          ${c.year}<span> · ${c.place}</span> ${i < done ? '✓' : i > done ? 'gesperrt' : ''}</button>`).join('')}</nav>
+        <article><img alt="" src="./kenney/chart/${['mill','houses','ship'][index]}.png">
+          <small>Kapitel ${index+1} von ${chapters.length} · ${ch.year}</small>
+          <h3>${ch.title}</h3><p>${ch.history}</p>
+          <strong>Euer Auftrag</strong><p>${ch.order}</p>
+          ${objectives(ch).map(g => `<div>${g.label} · ${g.target}</div>`).join('')}
+        </article>
+      </div>
+      <p class="note">Historischer Hintergrund mit erfundenen Aufträgen. Erfüllt alle Ziele und schützt euer Dorfzentrum. Die Kampagne bleibt im 17. Jahrhundert.</p>
+      <div class="row"><button class="btn" data-a="back">Zurück</button><button class="btn primary" data-a="begin">${index < done ? 'Erneut spielen' : 'Kapitel starten'}</button></div>`, true);
+    for (const b of box.querySelectorAll<HTMLButtonElement>('[data-ch]'))
+      b.onclick = () => this.chronicle(Number(b.dataset.ch));
+    this.bind(box, {
+      back: () => this.main(),
+      begin: () => {
+        const rival = ch.slot ? 'daenen' : 'schwansen';
+        this.launchLocal(new World({
+          chapter: index, seed: ch.year, mapId: ch.mapId, prestigeGoal: 0,
+          players: [
+            { name: this.settings.name || 'Spieler', slot: ch.slot, faction: ch.faction, color: 0, isAI: false },
+            { name: AI_NAMES[rival], slot: 1 - ch.slot, faction: rival, color: 1, isAI: true, aiLevel: index < 2 ? 'leicht' : 'normal' },
+          ],
+        }), false);
+      },
+    });
+  }
+
   private launchLocal(world: World, tutorial: boolean, aiStates?: import('../ai/ai').AIState[]): void {
     const driver = new LocalDriver(world, 0, aiStates);
+    const index = world.opts.chapter ?? -1;
+    const ch = chapters[index];
+    driver.client.campaign = !!ch;
     const snap = (): SaveGame => ({ v: 1, savedAt: Date.now(), me: 0, world: world.serialize(), ais: driver.ais.map((a) => a.s), tutorial });
     this.enterGame(
       () => Game.create(driver, {
@@ -287,7 +329,18 @@ export class Menu {
         onExit: () => this.exitGame(),
         onSave: () => writeSave(snap()),
         autosave: () => writeAutosave({ ...snap(), label: autoLabel(world) }),
-        onFinished: () => clearAutosave(),
+        campaign: ch ? {
+          chapter: ch, goals: () => objectives(ch, world),
+          next: () => {
+            this.exitGame();
+            this.chronicle(world.winner === 0 ? Math.min(index + 1, chapters.length - 1) : index);
+          },
+          final: index === chapters.length - 1,
+        } : undefined,
+        onFinished: () => {
+          clearAutosave();
+          if (ch && world.winner === 0) progress(index + 1);
+        },
       }, this.settings.renderer),
     );
   }

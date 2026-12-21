@@ -301,8 +301,14 @@ export function treeIndex(map: GameMap, i: number): number {
   if (trees <= 2) return pick(r < 0.4 ? 'obst' : r < 0.75 ? 'eiche' : 'buche'); // Einzelbäume
   // Waldbestände: Arten in zusammenhängenden Flächen
   const stand = fbm(x / 7, y / 7, seed + 55, 2);
-  if (r < 0.07) return pick('birke');
+  if (r < 0.09) return pick('birke');
+  if (trees < 8 && r > .78) return pick(r > .88 ? 'eiche' : 'kiefer');
   if (stand < 0.3) return pick(r < 0.5 ? 'fichte' : 'kiefer');
   if (stand < 0.62) return pick('buche');
   return pick(r < 0.8 ? 'eiche' : 'buche');
+}
+
+/** Jungwuchs und hohe Kronen, unabhängig von der abbaubaren Holzmenge. */
+export function treeScale(variant: number, amount: number) {
+  return (.78 + ((variant * 29) % 31) / 92) * (amount < 15 ? .75 : 1);
 }

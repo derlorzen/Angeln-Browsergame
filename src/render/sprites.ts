@@ -1,3 +1,4 @@
+import { townProp } from './town';
 // Prozedural erzeugte, gecachte Sprites: Gelände, Bäume, Knicks, Gebäude, Einheiten, Symbole.
 import type { BuildingType, Res, UnitType } from '../data/defs';
 import {
@@ -1361,6 +1362,14 @@ function drawBuilding(type: BuildingType, color: string, arch: ArchStyle, age = 
       out.flagPt = to1x(iso.p(1.45, 1.45));
       break;
     }
+  }
+  if (age === 1) {
+    if (type === 'dorfzentrum' || type === 'kaserne' || type === 'markt') {
+      for (const [x, y] of [[n - .15, .55], [.55, n - .15]]) townProp(g, 'lantern', ...iso.p(x, y), 25 * S);
+    }
+    if (type === 'markt') townProp(g, 'stallRed', ...iso.p(1.95, 2.85), 28 * S);
+    if (type === 'muehle' || type === 'bauernhof') townProp(g, 'cart', ...iso.p(1.75, 1.24), 13 * S);
+    if (type === 'wohnhaus' && variant === 1) townProp(g, 'lantern', ...iso.p(.32, 1.84), 20 * S);
   }
   return out;
 }

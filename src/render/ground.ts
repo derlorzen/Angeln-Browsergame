@@ -222,7 +222,7 @@ function paintGround(kind: number, variant: number): HTMLCanvasElement {
 // ------------------------------------------------------------------ Übergangsmasken
 /** Deckkraft einer Übergangsmaske im Punkt (u, v); m = Maskennummer (siehe MASKS). */
 function maskAlpha(m: number, u: number, v: number, seed: number): number {
-  const width = 0.46;
+  const width = m < 8 ? (m < 4 ? .45 : .54) : .58;
   let d: number, along: number;
   if (m < 8) {
     const e = m & 3;
@@ -233,12 +233,13 @@ function maskAlpha(m: number, u: number, v: number, seed: number): number {
     const e = m - 8;
     // Ecken: 0 = (+x,+y) unten, 1 = (−x,−y) oben, 2 = (+x,−y) rechts, 3 = (−x,+y) links
     const cu = e === 0 || e === 2 ? 1 : 0, cv = e === 0 || e === 3 ? 1 : 0;
-    d = Math.hypot(u - cu, v - cv) * 1.15;
+    d = Math.hypot(u - cu, v - cv) * 1.04;
     along = Math.atan2(v - cv, u - cu) / 1.6;
   }
   // ausgefranster Rand: großes und feines Rauschen entlang der Kante, am Rand selbst immer voll deckend
   const n = (fbm(along * 5, d * 3, seed, 3) - 0.5) * 0.5 + (vnoise(along * 22, d * 12, seed + 7) - 0.5) * 0.16;
-  const e2 = d + n * Math.min(1, d * 4);
+  const curve = m < 8 ? Math.sin(Math.PI * along) * (m < 4 ? .035 : -.055) : 0;
+  const e2 = d + (n + curve) * Math.min(1, d * 4);
   return 1 - sstep(width * 0.35, width, e2);
 }
 
@@ -254,17 +255,22 @@ function paintOverlay(kind: number, m: number, base: HTMLCanvasElement): HTMLCan
       const o = (py * W + px) * 4;
       if (!d[o + 3]) continue;
       const [u, v] = toUV(px, py);
-      d[o + 3] = Math.round(d[o + 3] * maskAlpha(m, u, v, seed));
+      const a = maskAlpha(m, u, v, seed);
+      if (kind === GK.SAND || kind === GK.WATT) {
+        const wet = .74 + .26 * sstep(.45, .96, a);
+        d[o] *= wet;
+        d[o + 1] *= wet;
+        d[o + 2] *= .35 + .65 * wet;
+      }
+      d[o + 3] = Math.round(d[o + 3] * a);
     }
   g.putImageData(img, 0, 0);
-  // am Rand der Überblendung: dunkle, feuchte Kante bei Sand/Watt gegen Wasser wirkt wie nasser Strand
-  void kind;
   return tagArtCanvas(c, 'overlay');
 }
 
 /** Brandung: schmaler, heller Saum entlang der Uferkante (Maske m wie oben). */
 function paintFoam(m: number, frame: number): HTMLCanvasElement {
-  const seed = 900 + m * 13;
+  const seed = 400 + m * 17 + (m >= 4 && m < 8 ? 991 : 0);
   const [c] = paintPixels((u, v) => {
     const a = maskAlpha(m, u, v, seed);
     // Saum dort, wo das Land ins Wasser übergeht (Deckkraft der Landmaske um 0,25)
@@ -643,7 +649,7 @@ export function tileLayer(map: GameMap, kinds: Uint8Array, depth: Uint8Array, i:
   // Brandung an Wasserkacheln mit Landnachbarn
   if (k <= GK.SHALLOW) {
     edge.forEach((e, d) => {
-      if (e >= GK.WATT) layer.foam.push(d);
+      if (e >= GK.WATT) layer.foam.push(d + (hash3(x, y, d) < 0.5 ? 4 : 0));
     });
     CORNERS.forEach(([dx, dy, a, b], c) => {
       if (at(x + dx, y + dy) >= GK.WATT && edge[a] < GK.WATT && edge[b] < GK.WATT) layer.foam.push(8 + c);
@@ -661,7 +667,8 @@ export function tileLayer(map: GameMap, kinds: Uint8Array, depth: Uint8Array, i:
     };
     const nearWater = edge.some((e) => e <= GK.SHALLOW);
     if (k === GK.GRASS) {
-      if (r < 0.2) add(pick(DECOR.tuft), 31);
+      if (map.trees[i] && r < .48) add(pick([...DECOR.shrub, ...DECOR.mushroom, ...DECOR.log]), 71);
+      else if (r < 0.2) add(pick(DECOR.tuft), 31);
       else if (r < 0.25) add(pick([...DECOR.flowerW, ...DECOR.flowerY]), 33);
       else if (r < 0.265) add(pick(DECOR.flowerR), 35);
       else if (r < 0.29) add(pick(DECOR.stone), 37);
@@ -669,9 +676,12 @@ export function tileLayer(map: GameMap, kinds: Uint8Array, depth: Uint8Array, i:
       else if (r < 0.316) add(pick([...DECOR.log, ...DECOR.mushroom]), 41);
       if (hash3(x, y, map.seed + 51) < 0.12) add(pick(DECOR.tuft), 43);
     } else if (k === GK.SAND) {
-      if (nearWater && r < 0.55) add(pick(DECOR.reed), 45);
-      else if (r < 0.12) add(pick(DECOR.stone), 47);
-      else if (r < 0.16) add(pick(DECOR.log), 49);
+      if (nearWater && r < 0.49) {
+        add(pick(DECOR.reed), 45);
+        if (r < .18) add(pick(DECOR.reed), 75);
+      } else if (nearWater && r > .72) add(pick(DECOR.shell), 77);
+      else if (r < .62) add(pick(DECOR.stone), 47);
+      else if (r < .66) add(pick(DECOR.log), 49);
     } else if (k === GK.HEATH) {
       if (r < 0.45) add(pick(DECOR.heather), 51);
       else if (r < 0.52) add(pick(DECOR.tuft), 53);

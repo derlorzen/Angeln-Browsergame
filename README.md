@@ -30,12 +30,29 @@ direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie
   Markt und zum Lehrmeister. Die Lautstärke lässt sich in den Einstellungen regeln. Die Taste **M** schaltet den Ton um.
 - Grafikstil und Audioeinstellungen bleiben lokal gespeichert. Das Spiel liefert Bilder, Schriften und Ton selbst aus.
 
+## Version 0.9.0 · Chronik der Küsten
+
+Im Hauptmenü startet eine Einzelspielerkampagne mit drei historischen Anlässen und fiktiven Aufträgen.
+Auf der Eiderkarte versorgt ihr 1621 den Aufbau Friedrichstadts, in der Marsch helft ihr 1634 nach der Flut
+und in Arnis baut ihr 1667 die Fischerei auf. Die Quellen stehen unter „Quellen“ im Spiel.
+Alle Kapitel bleiben im 17. Jahrhundert. Der Auftrag zählt auch nach einem militärischen Erfolg weiter.
+Fortschritt und Spielstände gelten für den jeweiligen Browser.
+
+- **P** öffnet die Produktion. In der Kampagne zeigt die Flagge erfüllte Ziele. Ein Klick auf eine Zeile
+  führt zum Gebäude. Im Einzelspiel pausiert die Simulation, im Mehrspieler aktualisiert sich die Liste jede Sekunde.
+- Verkäufe und aktive Fischereien lösen sichtbare Fahrten aus, wenn eine erkundete Verbindung besteht.
+  Die Auswahl von Markt oder Fischerei hebt die Route hervor. Transport und Wetter sind rein visuell,
+  die Abrechnung erfolgt weiter direkt im Spieltakt.
+- Ein Tag dauert acht Spielminuten. Wetter und Umgebungsgeräusche lassen sich im Spielmenü getrennt abschalten.
+- `npm run e2e:chronicle` prüft Kampagne, Ton, Wirtschaft und Speichern am laufenden Spielserver.
+
 ## Grafiken und Geräusche
 
 Die Gebäude und Figuren der vier Epochen entstehen weiter im Browser. Das Hauptmenü kombiniert eine stilisierte
 Küstenlinie mit dem **Cartography Pack** von [Kenney](https://kenney.nl/). Die Symbole stammen aus **Game Icons**
-und **Game Icons Expansion**. Zwölf Geräusche aus **RPG Audio** und **Interface Sounds** begleiten Auswahl, Befehle,
-Bau, Handel und Kampf. Bei fehlender Ogg-Unterstützung übernimmt die WebAudio-Synthese.
+und **Game Icons Expansion**. Das **Fantasy Town Kit** liefert Laternen, Marktstand und Wagen.
+15 Geräusche aus **RPG Audio** und **Interface Sounds** begleiten Auswahl, Befehle, Dorfleben,
+Bau, Handel und Kampf. Wellen, Regen und Möwen entstehen per WebAudio. Bei fehlender Ogg-Unterstützung übernimmt die WebAudio-Synthese.
 
 - [Kenney-Lizenzhinweise](public/kenney/CREDITS.txt) (CC0), bezogen aus dem [Paketarchiv](https://github.com/ETdoFresh/kenney.nl).
 - [Cinzel](public/fonts/cinzel.txt) und [Alegreya](public/fonts/alegreya.txt) über Fontsource (SIL Open Font License).
