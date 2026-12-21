@@ -784,7 +784,7 @@ export class PixiRenderer extends BaseRenderer {
       }
       if (b.o >= 0 && (sel || b.h < b.m || ui.hover === b.i) && !b.ghost) {
         const spr = buildingSprite(b.t, playerColor(c, b.o), c.arch(b.o), c.age(b.o), buildingVariant(b.t, b.x, b.y));
-        this.hpBar(g, isoX(b.x + d.w / 2, b.y + d.h / 2), isoY(b.x + d.w / 2, b.y + d.h / 2) - (spr.ay * 0.7 + 4), 46, b.h / b.m);
+        this.hpBar(g, isoX(b.x + d.w / 2, b.y + d.h / 2), isoY(b.x + d.w / 2, b.y + d.h / 2) - (spr.barHeight ?? spr.ay * 0.7 + 4), 46, b.h / b.m);
       }
     }
     // Bauvorschau

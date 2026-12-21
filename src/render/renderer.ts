@@ -5,7 +5,7 @@ import { T, isBarrier } from '../sim/map';
 import { barrierMask, barrierStyle, ditchMask, gateAlongX } from './terrainmask';
 import { BaseRenderer, OK, UNIT_SCALE, playerColor, type Placement, type UIOverlay } from './view';
 import { S, TH, TW } from './draw';
-import { artCanvas, isRetro } from './artstyles';
+import { artCanvas, getArtStyle, isRetro } from './artstyles';
 import {
   buildingSprite, buildingVariant, drawScaffold, foundationSprite, makeGate, makeKnicks,
   makeTrees, unitFrame, unitLook, unitSprites, type BuildingSprite, type Sprite,
@@ -77,6 +77,11 @@ export class CanvasRenderer extends BaseRenderer {
     const tw = TW * z, th = TH * z;
     const waveFrame = Math.floor(now / 450);
     const gs = this.gs;
+    // Die Grundtextur steht über die Kachel hinaus. Auch den Überstand tönen,
+    // damit bei starkem Zoom kein helles Rautengitter zurückbleibt.
+    const modern = getArtStyle() === 'modern';
+    const padX = modern ? tw * .012 + 1.25 : .5;
+    const padY = modern ? th * .012 + .75 : .5;
     // Felder geändert: Belegung der betroffenen Kacheln und ihrer Nachbarn verwerfen
     if (this.occVersion !== c.occVersion) {
       this.occVersion = c.occVersion;
@@ -106,7 +111,7 @@ export class CanvasRenderer extends BaseRenderer {
         let L = this.layers[i];
         if (!L) L = this.layers[i] = tileLayer(c.map, this.kinds, this.depth, i);
         const dx0 = sx - tw / 2, tint = L.tint;
-        g.drawImage(artCanvas(gs.base[L.kind][L.variant], 'terrain'), dx0 - 0.5, sy - 0.5, tw + 1, th + 1);
+        g.drawImage(artCanvas(gs.base[L.kind][L.variant], 'terrain'), dx0 - .5, sy - .5, tw + 1, th + 1);
         for (const o of L.over) {
           const img = gs.overlay[Math.floor(o / MASKS)][o % MASKS];
           if (img) g.drawImage(artCanvas(img, 'terrain'), dx0 - .65, sy - .65, tw + 1.3, th + 1.3);
@@ -116,10 +121,10 @@ export class CanvasRenderer extends BaseRenderer {
           g.globalCompositeOperation = 'multiply';
           g.fillStyle = `rgb(${tint >> 16},${(tint >> 8) & 255},${tint & 255})`;
           g.beginPath();
-          g.moveTo(sx, sy - 0.5);
-          g.lineTo(sx + tw / 2 + 0.5, sy + th / 2);
-          g.lineTo(sx, sy + th + 0.5);
-          g.lineTo(sx - tw / 2 - 0.5, sy + th / 2);
+          g.moveTo(sx, sy - padY);
+          g.lineTo(sx + tw / 2 + padX, sy + th / 2);
+          g.lineTo(sx, sy + th + padY);
+          g.lineTo(sx - tw / 2 - padX, sy + th / 2);
           g.closePath();
           g.fill();
           g.globalCompositeOperation = 'source-over';
@@ -430,7 +435,7 @@ export class CanvasRenderer extends BaseRenderer {
     }
     if (b.o >= 0 && (sel || b.h < b.m || ui.hover === b.i) && !b.ghost) {
       const [cx, cy] = this.toScreen(b.x + d.w / 2, b.y + d.h / 2);
-      this.hpBar(cx, cy - (spr.ay * 0.7 + 4) * z, 46 * z, b.h / b.m);
+      this.hpBar(cx, cy - (spr.barHeight ?? spr.ay * 0.7 + 4) * z, 46 * z, b.h / b.m);
     }
   }
 

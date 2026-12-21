@@ -1,3 +1,4 @@
+import { modernBuilding } from './modern';
 import { townProp } from './town';
 // Prozedural erzeugte, gecachte Sprites: Gelände, Bäume, Knicks, Gebäude, Einheiten, Symbole.
 import type { BuildingType, Res, UnitType } from '../data/defs';
@@ -198,6 +199,7 @@ function bcanvas(fw: number, fh: number, top: number): BCanvas {
 
 /** Zusätzliche Ankerpunkte (1x-Pixel relativ zur Footprint-Spitze) für animierte Teile. */
 export interface BuildingSprite extends Sprite {
+  barHeight?: number; // über dem Mittelpunkt der Grundfläche
   smoke?: Pt[];
   hub?: Pt;
   flagPt?: Pt;
@@ -1398,7 +1400,8 @@ export function buildingSprite(type: BuildingType, color: string, arch: ArchStyl
   const k = `${getArtStyle()}|${type}|${color}|${arch}|${la}|${variant}`;
   let s = buildingCache.get(k);
   if (!s) {
-    s = drawBuilding(type, color, arch, la, variant);
+    if (getArtStyle() === 'modern') s = modernBuilding(type, color, arch, la, variant);
+    s ??= drawBuilding(type, color, arch, la, variant);
     tagArtCanvas(s.c, 'building');
     buildingCache.set(k, s);
   }
@@ -1565,7 +1568,7 @@ export function portrait(kind: 'b' | 'u', type: string, color: string, fac: Fact
   const hit = iconCache.get(k);
   if (hit) return hit;
   const [c, g] = canvas(64, 64);
-  g.fillStyle = '#3a3226';
+  g.fillStyle = getArtStyle() === 'modern' ? '#1b3941' : '#3a3226';
   g.fillRect(0, 0, 64, 64);
   if (kind === 'b') {
     const s = buildingSprite(type as BuildingType, color, FACTION_DEFS[fac].arch, age);

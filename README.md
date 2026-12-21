@@ -21,14 +21,29 @@ direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie
 - Darstellung mit **PixiJS 8 (WebGL)**, automatischer Rückfall auf Canvas 2D
 - **Gemalte Landschaft:** neun Bodenarten mit weichen, ausgefransten Übergängen, Brandung und Wassertiefe, acht
   Baumarten je nach Standort, Wohnhäuser und Arbeiter in mehreren Fassungen, Oberfläche aus Holz und Pergament.
-  Drei Grafikstile, jederzeit umschaltbar (Einstellungen oder Spielmenü): **Gemalt** (Standard), **Retro**
-  (Pixelraster mit fester Palette) und **Cartoon** (große Farbflächen)
+  Vier Grafikstile, jederzeit umschaltbar (Einstellungen oder Spielmenü): **Gemalt** (Standard), **Retro**
+  (Pixelraster mit fester Palette), **Cartoon** (große Farbflächen) und **Modern** (3D-Miniaturen).
 - **Smartphone und Tablet in Hoch- und Querformat:** Touch-Auswahl, Wischen, Pinch-Zoom, Rahmenauswahl und bestätigte Bauplatzierung
 - Illustrierte Schlei-Karte im Hauptmenü. Die Vorschau im Einzelspiel zeigt Startplätze und Markt auf der
   tatsächlich erzeugten Karte. Bei zufälliger Auswahl einer festen Karte bleibt der Schauplatz bis zum Start geheim.
 - Ohne aktive Auswahl führen die vier Schnellzugriffe zum Dorfzentrum, zum nächsten freien Arbeiter, zum neutralen
   Markt und zum Lehrmeister. Die Lautstärke lässt sich in den Einstellungen regeln. Die Taste **M** schaltet den Ton um.
 - Grafikstil und Audioeinstellungen bleiben lokal gespeichert. Das Spiel liefert Bilder, Schriften und Ton selbst aus.
+
+## Version 0.10.0 · Modern
+
+Unter **Einstellungen → Grafikstil → Modern** lässt sich die vierte Variante vor dem Spiel auswählen.
+Im Spiel wechselt **Menü → Grafikstil** die Darstellung bei gleicher Kamera und Auswahl.
+Gespeicherte Einstellungen bleiben gültig. Neue Spieler starten weiterhin mit „Gemalt“.
+
+Die Gebäude, Bäume und Einheiten wurden in Blender modelliert und aus der Spielperspektive beleuchtet.
+Der Browser lädt für die Vorschau zwei Bilder und für die vollständige Spielwelt insgesamt rund 1,1 MB WebP.
+Canvas 2D und WebGL verwenden dieselben Bilder. Fahnen und Uniformen erhalten die Spielerfarbe im Browser.
+Wenn ein Bild fehlt, springt für dieses Motiv die gemalte Fassung ein.
+
+Die fertigen Bilder liegen in `public/modern/`. Für einen normalen Build genügt Node.js.
+Zum erneuten Rendern mit Blender 4.3 im Projektverzeichnis `blender -b -t 6 -P tools/render_modern.py` ausführen.
+Für einzelne Modelle die Namen anhängen, z. B. `-- hall home0 arbeiter`.
 
 ## Version 0.9.0 · Chronik der Küsten
 
@@ -48,7 +63,7 @@ Fortschritt und Spielstände gelten für den jeweiligen Browser.
 
 ## Grafiken und Geräusche
 
-Die Gebäude und Figuren der vier Epochen entstehen weiter im Browser. Das Hauptmenü kombiniert eine stilisierte
+In den ersten drei Stilen zeichnet der Browser die Gebäude und Figuren aller vier Epochen selbst. Das Hauptmenü kombiniert eine stilisierte
 Küstenlinie mit dem **Cartography Pack** von [Kenney](https://kenney.nl/). Die Symbole stammen aus **Game Icons**
 und **Game Icons Expansion**. Das **Fantasy Town Kit** liefert Laternen, Marktstand und Wagen.
 15 Geräusche aus **RPG Audio** und **Interface Sounds** begleiten Auswahl, Befehle, Dorfleben,
@@ -84,6 +99,7 @@ Menüs, Lobby und Details können innerhalb ihres Bereichs gescrollt werden. Mau
 Automatisierte Touch-Prüfungen (mit laufendem Entwicklungsserver):
 
 ```bash
+npm run e2e:modern       # Vorschau, Speicherung, Canvas, Touch und Stilwechsel (WEBGL=1 für WebGL)
 npm run e2e:presentation # Grafikstil, Audio, Kartenvorschau und Schnellzugriffe
 npm run e2e:mobile       # fünf Gerätegrößen, Rotation, Gesten, Bau und Desktop-Bedienung
 npm run e2e:mobile:net   # mobile Lobby und Touch-Befehl zwischen zwei echten WebRTC-Peers

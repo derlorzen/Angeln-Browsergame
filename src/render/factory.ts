@@ -1,4 +1,6 @@
 // Wählt den Renderer: PixiJS (WebGL) bevorzugt, Canvas 2D als Rückfallebene.
+import { prepareModern } from './modern';
+import { getArtStyle } from './artstyles';
 import type { ClientState } from '../game/client';
 import { CanvasRenderer } from './renderer';
 import type { BaseRenderer } from './view';
@@ -24,6 +26,7 @@ export function freshCanvas(old: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 export async function createRenderer(target: HTMLCanvasElement, client: ClientState, pref: RendererPref): Promise<BaseRenderer> {
+  if (getArtStyle() === 'modern') await prepareModern();
   if (pref !== 'canvas' && webglAvailable()) {
     try {
       const { PixiRenderer } = await import('./pixi');
