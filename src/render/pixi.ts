@@ -132,7 +132,7 @@ export class PixiRenderer extends BaseRenderer {
   private copyFog(): void {
     const g = this.fogPadG;
     g.globalCompositeOperation = 'copy';
-    g.fillStyle = 'rgb(11,13,8)';
+    g.fillStyle = '#0c1d24';
     g.fillRect(0, 0, this.fogPad.width, this.fogPad.height);
     g.globalCompositeOperation = 'source-over';
     g.clearRect(2, 2, this.fog.width, this.fog.height);
@@ -150,7 +150,7 @@ export class PixiRenderer extends BaseRenderer {
     this.app = new Application();
     await this.app.init({
       canvas: this.canvas, width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight),
-      resolution: this.dpr, autoDensity: true, antialias: false, background: 0x0b0d08, preference: 'webgl',
+      resolution: this.dpr, autoDensity: true, antialias: false, background: 0x0c1d24, preference: 'webgl',
       autoStart: false, sharedTicker: false, failIfMajorPerformanceCaveat: false,
     });
     this.app.ticker?.stop();

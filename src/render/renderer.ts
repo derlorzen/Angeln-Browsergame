@@ -63,7 +63,7 @@ export class CanvasRenderer extends BaseRenderer {
     const z = this.cam.z;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.imageSmoothingEnabled = !isRetro();
-    g.fillStyle = '#0b0d08';
+    g.fillStyle = '#0c1d24';
     g.fillRect(0, 0, this.vw, this.vh);
 
     // sichtbarer Kachelbereich

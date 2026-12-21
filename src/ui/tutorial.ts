@@ -62,7 +62,7 @@ export class Tutorial {
     const cur = this.steps.findIndex((_, k) => !this.doneSteps.has(k));
     // kompakt: erledigte Schritte zählen, nur aktuellen und nächsten Schritt zeigen
     const shown = cur < 0 ? [] : [cur, cur + 1].filter((k) => k < this.steps.length);
-    const html = `<h3>Lehrmeister <span class="note">${this.doneSteps.size}/${this.steps.length}</span> <button class="btn" data-x>×</button></h3><ol start="${cur + 1}">${shown
+    const html = `<h3>Lehrmeister <span class="note">${this.doneSteps.size}/${this.steps.length}</span> <button class="btn" data-x aria-label="Lehrmeister schließen">×</button></h3><progress aria-label="Lehrmeister" max="${this.steps.length}" value="${this.doneSteps.size}"></progress><ol start="${cur + 1}">${shown
       .map((k) => `<li class="${this.doneSteps.has(k) ? 'done' : k === cur ? 'cur' : ''}">${this.steps[k].text}</li>`)
       .join('')}</ol>${cur < 0 ? '<p>Alle Schritte erledigt – viel Erfolg!</p>' : ''}<div class="note">${this.game.touchUI ? '„Hilfe“: Steuerung · ×: Lehrmeister schließen' : 'F1: Steuerung · F2: Lehrmeister ein/aus'}</div>`;
     if (html !== this.lastHtml) {

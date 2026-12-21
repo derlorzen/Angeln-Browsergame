@@ -88,6 +88,8 @@ export class Game {
     this.hud = new Hud(this);
     this.tutorial = new Tutorial(this, opts.tutorial);
     this.resize();
+    // Große Bildschirme zeigen zu Beginn mehr Details der eigenen Siedlung.
+    if (!this.touchUI) this.renderer.cam.z = Math.min(1.45, Math.max(1, this.renderer.vw / 1080));
     this.centerHome();
     driver.onNotice = (text, fatal) => this.notice(text, fatal);
     driver.onAfterTick = () => undefined;
@@ -145,6 +147,19 @@ export class Game {
       setTimeout(() => this.hud.update(true), 4100);
     }
     this.hud.update(true);
+  }
+
+  selectHome(): void {
+    const dz = [...this.client.buildings.values()].find((b) => b.o === this.client.me && b.t === 'dorfzentrum');
+    if (!dz) return;
+    this.placement = null;
+    this.attackMove = false;
+    this.canvas.style.cursor = 'default';
+    this.touch.mode = 'select';
+    this.selected = new Set([dz.i]);
+    this.renderer.centerOn(dz.x + 1.5, dz.y + 1.5);
+    this.hud.update(true);
+    sound.play('select');
   }
 
   selectIdleWorker(): void {
@@ -305,6 +320,7 @@ export class Game {
     }
     else if (a === 'mute') {
       sound.setMuted(!sound.muted);
+      this.hud.syncMute();
       this.hud.message(sound.muted ? 'Ton aus.' : 'Ton an.');
     } else if (a === 'menu') this.showMenu();
   }
@@ -657,7 +673,7 @@ export class Game {
           this.attackMove = false;
           this.touch.mode = 'select';
           this.canvas.style.cursor = 'default';
-        } else if (a === 'home') this.keyDown(new KeyboardEvent('keydown', { key: 'h' }));
+        } else if (a === 'home') this.selectHome();
         else if (a === 'in' || a === 'out') {
           this.renderer.zoomAt(this.renderer.vw / 2, this.renderer.centerY, a === 'in' ? 1.2 : 1 / 1.2);
           this.tutorial.flag('cam');
@@ -914,12 +930,7 @@ export class Game {
       return;
     }
     if (k === 'h' || k === 'H' || k === 'Home') {
-      const dz = [...this.client.buildings.values()].find((b) => b.o === this.client.me && b.t === 'dorfzentrum');
-      if (dz) {
-        this.selected = new Set([dz.i]);
-        this.renderer.centerOn(dz.x + 1.5, dz.y + 1.5);
-        this.hud.update(true);
-      }
+      this.selectHome();
       return;
     }
     if (k === '.' || k === ',') {
@@ -1012,7 +1023,6 @@ export class Game {
       this.renderer = await createRenderer(this.canvas, this.client, rendererPref);
       const s = loadSettings();
       s.artStyle = next;
-      s.artVersion = 2;
       saveSettings(s);
       this.hud.message('Grafikstil: ' + ART_STYLE_NAMES[next]);
     } catch (e) {

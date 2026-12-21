@@ -98,7 +98,7 @@ function groundColor(kind: number, variant: number, u: number, v: number): RGB {
   const n3 = vnoise(u * 16, v * 16, sd + 9, 16);
   switch (kind) {
     case GK.GRASS: {
-      let c = mix(hexRGB('#648a3b'), hexRGB('#86a54e'), n1);
+      let c = mix(hexRGB('#598944'), hexRGB('#a6b75f'), n1);
       if (n3 > 0.62) c = mul(c, 1 - (n3 - 0.62) * 0.55); // dunkle Horste
       if (n1 > 0.7) c = mix(c, hexRGB('#a8ab5c'), (n1 - 0.7) * 1.1); // trockene Stellen
       return mul(c, 0.92 + n2 * 0.16);
@@ -132,7 +132,7 @@ function groundColor(kind: number, variant: number, u: number, v: number): RGB {
       return mul(c, 0.92 + n2 * 0.16);
     }
     case GK.SAND: {
-      const c = mix(hexRGB('#c3ad7b'), hexRGB('#dbc893'), n1);
+      const c = mix(hexRGB('#c7aa72'), hexRGB('#f2d89a'), n1);
       return mul(c, 0.94 + n2 * 0.12);
     }
     case GK.WATT: {
@@ -143,16 +143,16 @@ function groundColor(kind: number, variant: number, u: number, v: number): RGB {
       return c;
     }
     case GK.SHALLOW: {
-      let c = mix(hexRGB('#5d9aa5'), hexRGB('#79b2b3'), n1);
+      let c = mix(hexRGB('#499d9b'), hexRGB('#7cbbb1'), n1);
       const caustic = 1 - Math.abs(vnoise(u * 12, v * 12, sd + 3, 12) * 2 - 1);
       c = mix(c, hexRGB('#a9d3cf'), sstep(0.82, 1, caustic) * 0.45);
       return c;
     }
     default: {
       // tiefes Wasser: Grundfarbe, Tiefe kommt über die Einfärbung je Kachel
-      let c = mix(hexRGB('#4b88a3'), hexRGB('#5a98b2'), n1);
-      const rip = 1 - Math.abs(vnoise(u * 10, v * 10, sd + 3, 10) * 2 - 1);
-      c = mix(c, hexRGB('#86bccd'), sstep(0.86, 1, rip) * 0.35);
+      let c = mix(hexRGB('#26758b'), hexRGB('#50a1b1'), n1);
+      const rip = 1 - Math.abs(vnoise((u + v) * 10, (u - v) * 3, sd + 3, 10) * 2 - 1);
+      c = mix(c, hexRGB('#86bccd'), sstep(0.85, 1, rip) * 0.22);
       return c;
     }
   }
@@ -297,11 +297,11 @@ function paintRoad(mask: number): HTMLCanvasElement {
   const [c] = paintPixels((u, v) => {
     const n = fbm(u * 6, v * 6, 77, 3, 6);
     const d = starDist(mask, u, v) + (n - 0.5) * 0.08;
-    const a = 1 - sstep(0.14, 0.21, d);
+    const a = 1 - sstep(0.15, 0.31, d);
     if (a <= 0) return [0, 0, 0, 0];
-    let col = mix(hexRGB('#9a835a'), hexRGB('#b39c6e'), vnoise(u * 20, v * 20, 78, 20));
+    let col = mix(hexRGB('#9d7951'), hexRGB('#d1ac76'), vnoise(u * 20, v * 20, 78, 20));
     // Fahrspuren links und rechts der Mitte, Grasstreifen in der Mitte
-    const rut = Math.exp(-((d - 0.075) ** 2) / 0.0004);
+    const rut = Math.exp(-((d - 0.095) ** 2) / 0.0004);
     col = mul(col, 1 - rut * 0.22);
     if (d < 0.03 && vnoise(u * 18, v * 18, 79) > 0.5) col = mix(col, hexRGB('#7f9a4a'), 0.55);
     if (vnoise(u * 40, v * 40, 80, 40) > 0.86) col = mix(col, hexRGB('#d5c9ad'), 0.6); // Kiesel

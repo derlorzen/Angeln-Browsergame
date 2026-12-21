@@ -120,7 +120,8 @@ try {
     });
     const buildButton = await page.locator('.cmd[data-k="0"]').boundingBox();
     await touch('touchStart', [[1, buildButton.x + buildButton.width / 2, buildButton.y + buildButton.height / 2]]);
-    await page.waitForTimeout(550);
+    // Auf die tatsächliche Anzeige warten, auch bei langsamer Software-Rasterung.
+    await page.locator('#tooltip').waitFor({ state: 'visible', timeout: 5000 });
     await touch('touchEnd', []);
     check(`${tag}: Langes Drücken zeigt Baukosten ohne Bauauftrag`, await page.locator('#tooltip').isVisible() && await page.evaluate(() => !window.__game.placement));
     await page.locator('#tooltip').tap();
@@ -148,6 +149,11 @@ try {
     await page.locator('[data-touch=place]').tap();
     check(`${tag}: Bestätigen erteilt genau einen Bauauftrag`, beforeBuild + 1 === await page.evaluate(() => window.__orders.filter((c) => c.c === 'place').length));
     await page.locator('[data-touch=home]').tap();
+    check(`${tag}: Dorf wählt das eigene Dorfzentrum`, await page.evaluate(() => {
+      const g = window.__game;
+      const b = g.client.buildings.get([...g.selected][0]);
+      return b?.t === 'dorfzentrum' && b.o === g.client.me;
+    }));
     await page.evaluate(() => { document.querySelector('.resources').scrollLeft = 0; });
     await page.screenshot({ path: `${out}/${tag}.png` });
     const oldBottom = await page.evaluate(() => window.__game.renderer.playBottom);

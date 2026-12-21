@@ -4,6 +4,7 @@ import { MAP_IDS, MAP_INFO } from '../sim/map';
 
 export const BACKGROUND_HTML = `
 <h2>Hintergrund</h2>
+<p class="note">Kartenzeichen, Symbole und Geräusche von <a href="./kenney/CREDITS.txt" target="_blank" rel="noopener">Kenney (CC0)</a>. Schriften: Cinzel und Alegreya.</p>
 <div class="text">
 <p><b>Angeln, um 1600.</b> Zwischen Schlei und Flensburger Förde liegt die Landschaft Angeln: Felder, die von Knicks
 – bewachsenen Erdwällen – gegliedert werden, kleine Wälder, Dörfer mit Reetdächern und Fachwerk. Kappeln an der

@@ -1,7 +1,7 @@
 # Architektur
 
-TypeScript + Vite, keine Laufzeitabhängigkeiten außer **PixiJS 8** (WebGL-Darstellung). Alle Grafiken und Klänge
-werden beim Start im Browser prozedural erzeugt.
+TypeScript und Vite mit **PixiJS 8** für WebGL. Die Spielwelt entsteht prozedural. Das Hauptmenü verwendet
+eine SVG-Karte mit lokalen Kenney-Symbolen und benötigt keinen Spielrenderer. Vite bündelt beide Schriften lokal.
 
 ```
 src/
@@ -45,7 +45,9 @@ src/
                        Konturen) und „Cartoon“ (große Farbflächen) als Nachbearbeitung je Bildkategorie
   ui/                  HUD (Ressourcenleiste, Auswahlfenster, Befehlskarte, Tooltips), Menüs/Lobby, Lehrmeister, Texte
     skin.ts            Oberflächentexturen (Eichenholz, dunkles Rahmenholz, Pergament) als CSS-Variablen, Wappen des Hauptmenüs
-  audio/sound.ts       synthetische Klänge (WebAudio)
+    chart.ts           stilisierte Titelkarte der Schlei
+    preview.ts         isometrische Vorschau mit demselben Seed wie die anschließende Einzelspielerpartie
+  audio/sound.ts       WebAudio mit lokalen Ogg-Samples, synthetischem Rückfall und gespeicherter Lautstärke
   storage/save.ts      Einstellungen und Einzelspieler-Spielstand (localStorage)
 server/
   server.mjs           Produktionsserver ohne Abhängigkeiten: liefert dist/ aus (gzip, Cache-Header), bindet rooms.mjs ein
