@@ -2,8 +2,7 @@
 
 Echtzeit-Strategiespiel im Browser. Zwei Siedlungen an der Schlei – **Kappeln** und **Arnis** – ringen um Fischgründe,
 Handel und die Wege zum **Brarup-Markt** in Süderbrarup. Siedlungsbau und Produktionsketten wie bei Anno 1602,
-direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie bei Age of Empires – mit eigenen
-Grafiken, Regeln und Klängen. Schauplatz: eine fiktive, frühneuzeitliche Landschaft Angeln um 1600 – und fünf weitere Karten zwischen Rendsburg und Esbjerg.
+direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie bei Age of Empires – mit eigenen Regeln und prozedural gestalteten Siedlungen. Schauplatz: eine fiktive, frühneuzeitliche Landschaft Angeln um 1600 – und fünf weitere Karten zwischen Rendsburg und Esbjerg.
 
 - Sechs Karten zwischen Rendsburg und Esbjerg (Schlei, Flensburger Förde, Danewerk, Eider, Nordfriesische Marsch,
   Ribe/Kongeå) und eine bei jedem Start neu erzeugte **Zufallskarte**, alle mit fair ausgeglichenen Startplätzen
@@ -25,7 +24,38 @@ Grafiken, Regeln und Klängen. Schauplatz: eine fiktive, frühneuzeitliche Lands
   Drei Grafikstile, jederzeit umschaltbar (Einstellungen oder Spielmenü): **Gemalt** (Standard), **Retro**
   (Pixelraster mit fester Palette) und **Cartoon** (große Farbflächen)
 - **Smartphone und Tablet in Hoch- und Querformat:** Touch-Auswahl, Wischen, Pinch-Zoom, Rahmenauswahl und bestätigte Bauplatzierung
-- Alle Grafiken und Klänge werden beim Start im Browser erzeugt; keine externen Assets, keine KI-Aufrufe zur Laufzeit
+- Illustrierte Schlei-Karte im Hauptmenü. Die Vorschau im Einzelspiel zeigt Startplätze und Markt auf der
+  tatsächlich erzeugten Karte. Bei zufälliger Auswahl einer festen Karte bleibt der Schauplatz bis zum Start geheim.
+- Ohne aktive Auswahl führen die vier Schnellzugriffe zum Dorfzentrum, zum nächsten freien Arbeiter, zum neutralen
+  Markt und zum Lehrmeister. Die Lautstärke lässt sich in den Einstellungen regeln. Die Taste **M** schaltet den Ton um.
+- Grafikstil und Audioeinstellungen bleiben lokal gespeichert. Das Spiel liefert Bilder, Schriften und Ton selbst aus.
+
+## Version 0.9.0 · Chronik der Küsten
+
+Im Hauptmenü startet eine Einzelspielerkampagne mit drei historischen Anlässen und fiktiven Aufträgen.
+Auf der Eiderkarte versorgt ihr 1621 den Aufbau Friedrichstadts, in der Marsch helft ihr 1634 nach der Flut
+und in Arnis baut ihr 1667 die Fischerei auf. Die Quellen stehen unter „Quellen“ im Spiel.
+Alle Kapitel bleiben im 17. Jahrhundert. Der Auftrag zählt auch nach einem militärischen Erfolg weiter.
+Fortschritt und Spielstände gelten für den jeweiligen Browser.
+
+- **P** öffnet die Produktion. In der Kampagne zeigt die Flagge erfüllte Ziele. Ein Klick auf eine Zeile
+  führt zum Gebäude. Im Einzelspiel pausiert die Simulation, im Mehrspieler aktualisiert sich die Liste jede Sekunde.
+- Verkäufe und aktive Fischereien lösen sichtbare Fahrten aus, wenn eine erkundete Verbindung besteht.
+  Die Auswahl von Markt oder Fischerei hebt die Route hervor. Transport und Wetter sind rein visuell,
+  die Abrechnung erfolgt weiter direkt im Spieltakt.
+- Ein Tag dauert acht Spielminuten. Wetter und Umgebungsgeräusche lassen sich im Spielmenü getrennt abschalten.
+- `npm run e2e:chronicle` prüft Kampagne, Ton, Wirtschaft und Speichern am laufenden Spielserver.
+
+## Grafiken und Geräusche
+
+Die Gebäude und Figuren der vier Epochen entstehen weiter im Browser. Das Hauptmenü kombiniert eine stilisierte
+Küstenlinie mit dem **Cartography Pack** von [Kenney](https://kenney.nl/). Die Symbole stammen aus **Game Icons**
+und **Game Icons Expansion**. Das **Fantasy Town Kit** liefert Laternen, Marktstand und Wagen.
+15 Geräusche aus **RPG Audio** und **Interface Sounds** begleiten Auswahl, Befehle, Dorfleben,
+Bau, Handel und Kampf. Wellen, Regen und Möwen entstehen per WebAudio. Bei fehlender Ogg-Unterstützung übernimmt die WebAudio-Synthese.
+
+- [Kenney-Lizenzhinweise](public/kenney/CREDITS.txt) (CC0), bezogen aus dem [Paketarchiv](https://github.com/ETdoFresh/kenney.nl).
+- [Cinzel](public/fonts/cinzel.txt) und [Alegreya](public/fonts/alegreya.txt) über Fontsource (SIL Open Font License).
 
 Weitere Dokumente: [docs/NETZWERK.md](docs/NETZWERK.md) (Code-Austausch, Netzwerkgrenzen, Synchronisation),
 [docs/TESTBERICHT.md](docs/TESTBERICHT.md) (ausgeführte Tests, Messwerte, offene Punkte),
@@ -54,6 +84,7 @@ Menüs, Lobby und Details können innerhalb ihres Bereichs gescrollt werden. Mau
 Automatisierte Touch-Prüfungen (mit laufendem Entwicklungsserver):
 
 ```bash
+npm run e2e:presentation # Grafikstil, Audio, Kartenvorschau und Schnellzugriffe
 npm run e2e:mobile       # fünf Gerätegrößen, Rotation, Gesten, Bau und Desktop-Bedienung
 npm run e2e:mobile:net   # mobile Lobby und Touch-Befehl zwischen zwei echten WebRTC-Peers
 ```

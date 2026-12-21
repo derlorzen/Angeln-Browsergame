@@ -4,6 +4,7 @@ import { MAP_IDS, MAP_INFO } from '../sim/map';
 
 export const BACKGROUND_HTML = `
 <h2>Hintergrund</h2>
+<p class="note">Kartenzeichen, Symbole und Geräusche von <a href="./kenney/CREDITS.txt" target="_blank" rel="noopener">Kenney (CC0)</a>. Schriften: Cinzel und Alegreya.</p>
 <div class="text">
 <p><b>Angeln, um 1600.</b> Zwischen Schlei und Flensburger Förde liegt die Landschaft Angeln: Felder, die von Knicks
 – bewachsenen Erdwällen – gegliedert werden, kleine Wälder, Dörfer mit Reetdächern und Fachwerk. Kappeln an der
@@ -12,6 +13,13 @@ heute erhalten. Im Binnenland liegt Süderbrarup mit dem Brarup-Markt, nahebei d
 archäologischer Fundplatz. Die Schlei selbst ist kein Fluss, sondern ein schmaler Meeresarm der Ostsee.</p>
 <p>Im Spiel ringen zwei Siedlungen um Fischgründe, Handel und die Wege zu einem neutralen Markt – auf sechs Karten
 zwischen Rendsburg an der Eider und Esbjerg in Südwestjütland.</p>
+<h3>Chronik der Küsten</h3>
+<p>Die Aufträge sind erfunden. Die historischen Anlässe könnt ihr hier nachlesen.</p>
+<ul>
+<li><a href="https://arcinsys.schleswig-holstein.de/arcinsys/showFondsDetails?fondsId=59" target="_blank" rel="noopener">1621 · Gründung Friedrichstadts</a> · Landesarchiv Schleswig-Holstein</li>
+<li><a href="https://geschichte-s-h.de/zeitreise/zweite-etappe/" target="_blank" rel="noopener">1634 · Burchardiflut</a> · Gesellschaft für Schleswig-Holsteinische Geschichte</li>
+<li><a href="https://schifferkirche-arnis.de/geschichte.html" target="_blank" rel="noopener">1667 · Besiedlung von Arnis</a> · Schifferkirche Arnis</li>
+</ul>
 <h3>Die Karten</h3>
 <ul>
 ${MAP_IDS.map((m) => `<li><b>${MAP_INFO[m].name}</b> (${MAP_INFO[m].region}): ${MAP_INFO[m].desc}<br><span class="note"><i>Freiheiten:</i> ${MAP_INFO[m].liberties}</span></li>`).join('\n')}
@@ -69,7 +77,9 @@ ist reine Zukunftsfantasie.</li>
 export const GUIDE_HTML = `
 <h2>Spielanleitung</h2>
 <div class="text">
-<p><b>Ziel:</b> Zerstört das gegnerische Dorfzentrum (militärischer Sieg) <i>oder</i> erreicht als Erster
+<p><b>Chronik der Küsten.</b> Spielt drei Kapitel im 17. Jahrhundert. Schützt euer Dorfzentrum und erfüllt alle Aufträge der Flagge. Freigeschaltete Kapitel bleiben in diesem Browser erhalten.</p>
+<p><b>Produktion.</b> Die Taste P oder das Symbol oben öffnet die Übersicht. Wählt einen Betrieb, um Engpässe direkt vor Ort zu beheben. Der Marktverkauf schickt ein Fuhrwerk auf erkundete Wege. Aktive Fischereien schicken Kutter entlang der Küste. Wählt Markt oder Fischerei aus, um laufende Fahrten zu verfolgen. Wetter und Dorfgeräusche lassen sich im Spielmenü abschalten.</p>
+<p><b>Freies Spiel.</b> Zerstört das gegnerische Dorfzentrum (militärischer Sieg) <i>oder</i> erreicht als Erster
 ${RULES.prestigeGoalDefault} Prestige durch Handel (wirtschaftlicher Sieg; Ziel im Spielaufbau einstellbar, auch „aus“).</p>
 <p><b>Parteien:</b> <b>Angeliter</b> (Landwirtschaft, Knickwächter), <b>Schwansener</b> (Handel, Gutsreiter),
 <b>Nordfriesen</b> (Fischerei, Grabenspringer – überspringen Knicks), <b>Dänen</b> (Militär, Musketiere).

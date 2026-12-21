@@ -1,3 +1,4 @@
+import { chapters, objectives } from '../data/campaign';
 // Maßgebliche Simulation. Läuft mit festen Takten (RULES.tickRate) und kennt kein DOM.
 // Alle Spieleraktionen – Mensch, KI, Netzwerkgast – laufen über queueCommand() und werden hier geprüft.
 import {
@@ -27,6 +28,7 @@ export interface PlayerSetup {
 export interface WorldOptions {
   seed: number;
   mapId?: MapId;
+  chapter?: number;
   players: PlayerSetup[];
   prestigeGoal?: number;
   richStart?: boolean;
@@ -163,6 +165,7 @@ export class World {
   private tfxCache: { key: number; v: ReturnType<typeof techTotals> }[] = [];
   /** null = Aufstieg ins nächste Zeitalter möglich, sonst Begründung */
   ageBlock(b: Building): string | null {
+    if (this.opts.chapter !== undefined) return 'Die Chronik spielt im 17. Jahrhundert.';
     const pl = this.players[b.owner];
     if (!pl || b.type !== 'dorfzentrum') return 'Nur im Dorfzentrum.';
     if (!b.built) return 'Das Dorfzentrum ist noch nicht fertig.';
@@ -569,7 +572,7 @@ export class World {
       case 'sell': {
         const b = this.ownedBuilding(p, cmd.b);
         if (!b || b.type !== 'markt' || !b.built) return;
-        if (!this.sell(p)) this.err(p, `Zu wenig Waren – mindestens ${RULES.marketSell.waren} nötig.`);
+        if (!this.sell(p, b.id)) this.err(p, `Zu wenig Waren – mindestens ${RULES.marketSell.waren} nötig.`);
         break;
       }
       case 'buy': {
@@ -610,7 +613,7 @@ export class World {
     return f ? `die ${f.name}` : 'andere Parteien';
   }
 
-  private sell(p: number): boolean {
+  private sell(p: number, b: number): boolean {
     const pl = this.players[p];
     const ctrl = this.brarup.controller === p;
     const s = ctrl ? RULES.marketSellControlled : RULES.marketSell;
@@ -623,7 +626,7 @@ export class World {
     const prestige = s.prestige * (FACTION_DEFS[pl.faction].marketPrestigeMul ?? 1);
     pl.prestige += prestige;
     pl.stats.sold += s.waren;
-    this.emit({ e: 'sold', p, taler, prestige });
+    this.emit({ e: 'sold', p, b, taler, prestige });
     return true;
   }
 
@@ -971,7 +974,7 @@ export class World {
       }
     }
     // Markt: automatischer Verkauf
-    if (b.type === 'markt' && b.autoSell && this.tick % 20 === 0) this.sell(b.owner);
+    if (b.type === 'markt' && b.autoSell && this.tick % 20 === 0) this.sell(b.owner, b.id);
     // Verteidigung
     if (def.attack) {
       b.cd -= DT;
@@ -1589,6 +1592,22 @@ export class World {
 
   private checkVictory(): void {
     if (this.winner >= 0) return;
+    const ch = chapters[this.opts.chapter ?? -1];
+    if (ch && !this.players[0].defeated) {
+      // Ein militärischer Erfolg allein erfüllt den Versorgungsauftrag noch nicht.
+      if (this.tick % RULES.tickRate === 0 && objectives(ch, this).every(g => g.value >= g.target)) {
+        this.winner = 0;
+        this.winReason = ch.place + ' · ' + ch.year + ' – Auftrag erfüllt';
+        this.emit({ e: 'win', p: 0, reason: this.winReason });
+      }
+      return;
+    }
+    if (ch && this.players[0].defeated) {
+      this.winner = 1;
+      this.winReason = 'Euer Dorf konnte den Auftrag nicht abschließen';
+      this.emit({ e: 'win', p: 1, reason: this.winReason });
+      return;
+    }
     for (const p of this.players)
       if (this.prestigeGoal > 0 && !p.defeated && p.prestige >= this.prestigeGoal) {
         this.winner = p.id;

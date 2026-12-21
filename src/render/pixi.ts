@@ -11,7 +11,7 @@ import {
   buildingSprite, buildingVariant, lookAge, foundationSprite, makeGate, makeKnicks, makeTrees, unitFrame, unitLook, unitSprites, type BuildingSprite,
   type Sprite as CSprite,
 } from './sprites';
-import { treeIndex } from './trees';
+import { treeIndex, treeScale } from './trees';
 import { GK, KINDS, MASKS, VARIANTS, groundKinds, makeGround, roadMask, tileLayer, waterDepth } from './ground';
 import { BaseRenderer, UNIT_SCALE, playerColor, type UIOverlay } from './view';
 import { artCanvas, isRetro, type ArtCategory } from './artstyles';
@@ -132,7 +132,7 @@ export class PixiRenderer extends BaseRenderer {
   private copyFog(): void {
     const g = this.fogPadG;
     g.globalCompositeOperation = 'copy';
-    g.fillStyle = 'rgb(11,13,8)';
+    g.fillStyle = '#0c1d24';
     g.fillRect(0, 0, this.fogPad.width, this.fogPad.height);
     g.globalCompositeOperation = 'source-over';
     g.clearRect(2, 2, this.fog.width, this.fog.height);
@@ -150,7 +150,7 @@ export class PixiRenderer extends BaseRenderer {
     this.app = new Application();
     await this.app.init({
       canvas: this.canvas, width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight),
-      resolution: this.dpr, autoDensity: true, antialias: false, background: 0x0b0d08, preference: 'webgl',
+      resolution: this.dpr, autoDensity: true, antialias: false, background: 0x0c1d24, preference: 'webgl',
       autoStart: false, sharedTicker: false, failIfMajorPerformanceCaveat: false,
     });
     this.app.ticker?.stop();
@@ -325,7 +325,7 @@ export class PixiRenderer extends BaseRenderer {
         tileSprite(G.base[L.kind][L.variant], x, y, base, L.tint, true);
         for (const o of L.over) {
           const t = G.over[Math.floor(o / MASKS)][o % MASKS];
-          if (t) tileSprite(t, x, y, base, L.tint);
+          if (t) tileSprite(t, x, y, base, L.tint, true);
         }
         const t = terrain[i];
         if (t === T.GRABEN) tileSprite(G.ditch[ditchMask(c.map, x, y)], x, y, base);
@@ -447,7 +447,7 @@ export class PixiRenderer extends BaseRenderer {
       const v = amt > 0 && c.vis[tr.i] > 0 && onScreen(tr.s.x, tr.s.y);
       tr.s.visible = v;
       if (v) {
-        const sc = amt < 15 ? 0.75 / S : 1 / S;
+        const sc = treeScale(c.map.variant[tr.i], amt) / S;
         if (Math.abs(tr.s.scale.y - sc) > 1e-6) tr.s.scale.set(Math.sign(tr.s.scale.x) * sc, sc);
       }
     }

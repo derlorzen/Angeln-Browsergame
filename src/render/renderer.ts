@@ -10,7 +10,7 @@ import {
   buildingSprite, buildingVariant, drawScaffold, foundationSprite, makeGate, makeKnicks,
   makeTrees, unitFrame, unitLook, unitSprites, type BuildingSprite, type Sprite,
 } from './sprites';
-import { treeIndex } from './trees';
+import { treeIndex, treeScale } from './trees';
 import { GK, MASKS, groundKinds, makeGround, roadMask, tileLayer, waterDepth, type GroundSprites, type TileLayer } from './ground';
 
 export { playerColor };
@@ -63,7 +63,7 @@ export class CanvasRenderer extends BaseRenderer {
     const z = this.cam.z;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.imageSmoothingEnabled = !isRetro();
-    g.fillStyle = '#0b0d08';
+    g.fillStyle = '#0c1d24';
     g.fillRect(0, 0, this.vw, this.vh);
 
     // sichtbarer Kachelbereich
@@ -109,7 +109,7 @@ export class CanvasRenderer extends BaseRenderer {
         g.drawImage(artCanvas(gs.base[L.kind][L.variant], 'terrain'), dx0 - 0.5, sy - 0.5, tw + 1, th + 1);
         for (const o of L.over) {
           const img = gs.overlay[Math.floor(o / MASKS)][o % MASKS];
-          if (img) g.drawImage(artCanvas(img, 'terrain'), dx0, sy, tw, th);
+          if (img) g.drawImage(artCanvas(img, 'terrain'), dx0 - .65, sy - .65, tw + 1.3, th + 1.3);
         }
         if (tint !== 0xffffff) {
           // großflächige Einfärbung (multiplikativ) wie im WebGL-Renderer
@@ -277,7 +277,7 @@ export class CanvasRenderer extends BaseRenderer {
     const v = this.c.map.variant[i];
     const [sx, sy] = this.toScreen(x + 0.5, y + 0.5);
     const amt = this.c.trees[i];
-    const sc = amt < 15 ? 0.75 : 1;
+    const sc = treeScale(v, amt);
     const jx = ((v & 7) - 3.5) * 2 * this.cam.z, jy = (((v >> 3) & 3) - 1.5) * 2 * this.cam.z;
     this.drawSprite(this.trees[treeIndex(this.c.map, i)], sx + jx, sy + jy + 4 * this.cam.z, sc, (v & 64) !== 0);
   }

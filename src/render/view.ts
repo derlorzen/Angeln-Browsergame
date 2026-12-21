@@ -3,6 +3,7 @@
 import { RULES, UNITS, type BuildingType } from '../data/defs';
 import type { CBuilding, ClientState } from '../game/client';
 import { T, isWater } from '../sim/map';
+import { fbm } from './noise';
 import { TH, TW } from './draw';
 import { NEUTRAL_COLOR, PLAYER_COLORS } from './sprites';
 
@@ -85,6 +86,14 @@ export abstract class BaseRenderer {
     this.fog.height = h;
     this.fogG = this.fog.getContext('2d')!;
     this.fogImg = this.fogG.createImageData(w, h);
+    // Einmalige, geländeunabhängige Nebelstruktur. Beim Aufdecken ändert sich nur die Deckkraft.
+    const d = this.fogImg.data;
+    for (let i = 0; i < w * h; i++) {
+      const mist = fbm((i % w) / 5, Math.floor(i / w) / 5, 147, 4);
+      d[i * 4] = 4 + mist * 16;
+      d[i * 4 + 1] = 13 + mist * 31;
+      d[i * 4 + 2] = 20 + mist * 31;
+    }
   }
 
   abstract resize(w: number, h: number): void;
@@ -163,9 +172,6 @@ export abstract class BaseRenderer {
     const v = this.c.vis;
     const d = this.fogImg.data;
     for (let i = 0; i < v.length; i++) {
-      d[i * 4] = 11;
-      d[i * 4 + 1] = 13;
-      d[i * 4 + 2] = 8;
       d[i * 4 + 3] = v[i] === 0 ? 255 : v[i] === 1 ? 120 : 0;
     }
     this.fogG.putImageData(this.fogImg, 0, 0);

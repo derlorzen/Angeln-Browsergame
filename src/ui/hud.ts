@@ -7,12 +7,13 @@ import { AGES, MAX_AGE, TECHS, TECH_IDS, unitAvailable, type TechId } from '../d
 import type { CBuilding, CUnit } from '../game/client';
 import type { Game } from '../game/game';
 import { playerColor } from '../render/renderer';
+import { sound } from '../audio/sound';
 import { portrait, resIcon } from '../render/sprites';
 
 export interface CmdButton {
   key: string;
   icon?: string;
-  glyph?: string;
+  symbol?: string;
   label: string;
   tip: () => string;
   state: () => 'ok' | 'poor' | 'na' | 'on';
@@ -63,6 +64,13 @@ export class Hud {
 
   constructor(private game: Game) {
     this.buildTop();
+    this.syncMute();
+  }
+
+  syncMute(): void {
+    const button = this.top.querySelector<HTMLButtonElement>('[data-act=mute]')!;
+    button.setAttribute('aria-pressed', String(!sound.muted));
+    button.innerHTML = `<img alt="" src="./kenney/icons/audio${sound.muted ? 'Off' : 'On'}.png">${sound.muted ? 'Ton aus' : 'Ton an'}`;
   }
 
   // ---------------------------------------------------------------- Ressourcenleiste
@@ -79,13 +87,14 @@ export class Hud {
     for (const r of RES) parts.push(`<div class="res" data-r="${r}" data-tip="${esc(tips[r])}"><img src="${resIcon(r)}" alt=""><b>0</b>${r === 'taler' ? '' : '<small class="cap"></small>'}</div>`);
     parts.push(`<div class="res" data-r="pop" data-tip="Bevölkerung / Obergrenze. Wohnhäuser erhöhen die Grenze um 5 (max. ${RULES.maxPop})."><img src="${resIcon('pop')}" alt=""><b>0</b></div>`);
     parts.push(`<div class="res goal" data-r="prestige" data-tip=""><img src="${resIcon('prestige')}" alt=""><b>0</b><span class="bar"><i></i></span><span class="bar enemy"><i></i></span></div>`);
-    parts.push(`<div class="res" data-r="brarup" data-tip="${esc(this.game.client.map.marketName)} (neutral, ⚑) – Klick zeigt ihn. Besetzen: Einheiten wählen und Rechtsklick auf den Markt. Wer ihn allein mit Einheiten besetzt (Radius ${RULES.brarupRadius}), erhält bessere Preise, doppeltes Prestige je Verkauf und alle ${RULES.brarupTrickle.every} s 1 Prestige."><span>⚑</span><b style="min-width:90px">frei</b></div>`);
-    parts.push(`<div class="res age" data-r="age" data-tip=""><span>⌛</span><b style="min-width:52px">17. Jh.</b></div>`);
-    parts.push(`<div class="res idle" data-r="idle" data-tip="Untätige Arbeiter. Klick (oder Taste .) wählt den nächsten und zeigt ihn; untätige Arbeiter tragen außerdem ein kleines „z“."><span>💤</span><b style="min-width:16px">0</b></div>`);
+    parts.push(`<div class="res" data-r="brarup" data-tip="${esc(this.game.client.map.marketName)} (neutral, ⚑) – Klick zeigt ihn. Besetzen: Einheiten wählen und Rechtsklick auf den Markt. Wer ihn allein mit Einheiten besetzt (Radius ${RULES.brarupRadius}), erhält bessere Preise, doppeltes Prestige je Verkauf und alle ${RULES.brarupTrickle.every} s 1 Prestige."><span class="market-flag" style="mask-image:url(./kenney/icons/flag.png)"></span><b style="min-width:90px">frei</b></div>`);
+    parts.push(`<div class="res age" data-r="age" data-tip=""><img src="./kenney/icons/up.png" alt="Zeitalter"><b style="min-width:52px">17. Jh.</b></div>`);
+    parts.push(`<div class="res idle" data-r="idle" data-tip="Untätige Arbeiter. Klick (oder Taste .) wählt den nächsten und zeigt ihn; untätige Arbeiter tragen außerdem ein kleines „z“."><img src="./kenney/icons/figurine.png" alt="Untätige Arbeiter"><b style="min-width:16px">0</b></div>`);
     const resources = parts.join('');
     parts.length = 0;
     parts.push('<span id="netinfo" class="note"></span><span id="clock">00:00</span>');
-    parts.push('<button class="btn" data-act="help" title="Hilfe (F1)">Hilfe</button><button class="btn" data-act="tut" title="Lehrmeister (F2)">Lehrmeister</button><button class="btn" data-act="mute" title="Ton an/aus (M)">Ton</button><button class="btn" data-act="menu" title="Menü (Esc)">Menü</button>');
+    parts.push(`<button class="btn" data-act="economy" aria-label="Produktion und Aufträge" title="Produktion und Aufträge (P)"><img alt="" src="./kenney/icons/${this.game.opts.campaign ? 'flag' : 'wrench'}.png"><span>Produktion</span><b></b></button>`);
+    parts.push('<button class="btn" data-act="help" title="Hilfe (F1)">Hilfe</button><button class="btn" data-act="tut" title="Lehrmeister (F2)">Lehrmeister</button><button class="btn" data-act="mute" title="Ton an/aus (M)">Ton</button><button class="btn" data-act="menu" title="Menü (Esc)"><img alt="" src="./kenney/icons/menuList.png">Menü</button>');
     parts.push('<button class="btn hud-toggle" data-act="hud" aria-label="Untere Spielleiste aus- oder einblenden">Ansicht</button>');
     this.top.innerHTML = `<div class="resources">${resources}</div><div class="top-actions">${parts.join('')}</div>`;
     this.top.querySelectorAll<HTMLElement>('.res').forEach((el) => this.resEls.set(el.dataset.r!, el));
@@ -111,7 +120,7 @@ export class Hud {
   private prestigeTip(): string {
     const c = this.game.client;
     const rows = c.players.map((p) => `${esc(p.name)}: ${p.prestige} Prestige${p.defeated ? ' (besiegt)' : ''}`).join('<br>');
-    return `<h4>Prestige</h4>${c.goal ? `Wirtschaftlicher Sieg bei <b>${c.goal}</b> Prestige.` : 'Kein wirtschaftlicher Sieg in dieser Partie – nur militärisch.'}<br>Prestige gibt es für Warenverkäufe am Markt (${RULES.marketSell.prestige}, mit besetztem ${esc(c.map.marketName)} ${RULES.marketSellControlled.prestige} je ${RULES.marketSell.waren} Waren), für die Besetzung des ${esc(c.map.marketName)} und einmalig für die Erkundung der Fundstelle „${esc(c.map.site.name)}“ (${RULES.moorReward.prestige}).<br><br>${rows}`;
+    return `<h4>Prestige</h4>${c.campaign ? 'Erfüllt die Aufträge der Chronik.' : c.goal ? `Wirtschaftlicher Sieg bei <b>${c.goal}</b> Prestige.` : 'Kein wirtschaftlicher Sieg in dieser Partie – nur militärisch.'}<br>Prestige gibt es für Warenverkäufe am Markt (${RULES.marketSell.prestige}, mit besetztem ${esc(c.map.marketName)} ${RULES.marketSellControlled.prestige} je ${RULES.marketSell.waren} Waren), für die Besetzung des ${esc(c.map.marketName)} und einmalig für die Erkundung der Fundstelle „${esc(c.map.site.name)}“ (${RULES.moorReward.prestige}).<br><br>${rows}`;
   }
 
   private ageTip(): string {
@@ -152,6 +161,10 @@ export class Hud {
     const pop = this.resEls.get('pop')!;
     pop.querySelector('b')!.textContent = `${me.pop ?? 0}/${me.popCap ?? 0}`;
     pop.classList.toggle('low', (me.pop ?? 0) >= (me.popCap ?? 0));
+    if (this.game.opts.campaign) {
+      const goals = this.game.opts.campaign.goals();
+      this.top.querySelector('[data-act=economy] b')!.textContent = goals.filter(g => g.value >= g.target).length + '/' + goals.length;
+    }
     const pr = this.resEls.get('prestige')!;
     pr.querySelector('b')!.textContent = c.goal ? `${me.prestige}/${c.goal}` : `${me.prestige}`;
     const bars = pr.querySelectorAll<HTMLElement>('.bar i');
@@ -367,10 +380,10 @@ export class Hud {
       return;
     }
     const me = c.mePlayer;
-    this.sel.innerHTML = `<div class="selmain"><div class="name">${esc(me?.name ?? '')}</div>
+    this.sel.innerHTML = `<img class="seal" alt="" src="./kenney/chart/compass.png"><div class="selmain"><div class="name">${esc(me?.name ?? '')}</div>
       <div class="stat">${this.game.touchUI ? '„Wählen“: Objekt antippen. „Rahmen“: mehrere Einheiten wählen.' : 'Nichts ausgewählt. Linksklick wählt aus, Rahmen ziehen wählt mehrere Einheiten.'}</div>
       <div class="stat">${this.game.touchUI ? '„Befehl“: Ziel antippen zum Bewegen, Arbeiten oder Angreifen.' : 'Rechtsklick: bewegen, Holz schlagen, bauen, zuweisen oder angreifen.'}</div>
-      <div class="stat">Ziel: gegnerisches Dorfzentrum zerstören${c.goal ? ` oder ${c.goal} Prestige erreichen` : ''}.</div></div>`;
+      <div class="stat">${c.campaign ? 'Auftragsziele über die Flagge oben öffnen.' : `Ziel: gegnerisches Dorfzentrum zerstören${c.goal ? ' oder ' + c.goal + ' Prestige erreichen' : ''}.`}</div></div>`;
   }
 
   private makeButtons(units: CUnit[], blds: CBuilding[]): CmdButton[] {
@@ -379,6 +392,20 @@ export class Hud {
     const own = units.filter((u) => u.o === c.me);
     const out: CmdButton[] = [];
     const color = playerColor(c, c.me);
+    if (!units.length && !blds.length) {
+      return [
+        { key: 'H', icon: portrait('b', 'dorfzentrum', color, c.faction(c.me), c.age(c.me)),
+          label: 'Dorfzentrum', tip: () => '<h4>Dorfzentrum (H)</h4>Zur Siedlung springen und das Dorfzentrum auswählen.',
+          state: () => 'ok', act: () => g.selectHome() },
+        { key: '.', icon: portrait('u', 'arbeiter', color, c.faction(c.me)),
+          label: 'Freie Arbeiter', tip: () => '<h4>Freie Arbeiter (.)</h4>Den nächsten untätigen Arbeiter auswählen.',
+          state: () => 'ok', act: () => g.selectIdleWorker() },
+        { key: '', symbol: 'flag', label: 'Markt', tip: () => `<h4>${esc(c.map.marketName)}</h4>Den neutralen Markt auf der Karte zeigen.`,
+          state: () => 'ok', act: () => this.resEls.get('brarup')!.click() },
+        { key: 'F2', symbol: 'question', label: 'Lehrmeister', tip: () => '<h4>Lehrmeister (F2)</h4>Schrittweise Spielhilfe ein- oder ausblenden.',
+          state: () => 'ok', act: () => g.uiAction('tut') },
+      ];
+    }
     if (own.length) {
       const workers = own.filter((u) => u.t === 'arbeiter');
       if (workers.length) {
@@ -395,7 +422,7 @@ export class Hud {
       } else {
         out.push(...Array.from({ length: 4 }, () => null as unknown as CmdButton));
         out.push({
-          key: 'A', glyph: '⚔', label: 'Angriff', tip: () => '<h4>Angriffsbewegung (A)</h4>Danach Linksklick auf ein Ziel: Die Einheiten laufen dorthin und greifen unterwegs jeden Gegner an.',
+          key: 'A', symbol: 'target', label: 'Angriff', tip: () => '<h4>Angriffsbewegung (A)</h4>Danach Linksklick auf ein Ziel: Die Einheiten laufen dorthin und greifen unterwegs jeden Gegner an.',
           state: () => (g.attackMove ? 'on' : 'ok'), act: () => g.armAttackMove(),
         });
       }
@@ -420,12 +447,12 @@ export class Hud {
           act: () => g.beginPlacement('speicher'),
         });
       } else
-        out.push({ key: 'C', glyph: '✋', label: 'Halt', tip: () => '<h4>Halt (C)</h4>Einheiten brechen ihre aktuelle Aufgabe ab.', state: () => 'ok', act: () => g.issue({ c: 'stop', ids: own.map((u) => u.i) }) });
+        out.push({ key: 'C', symbol: 'stop', label: 'Halt', tip: () => '<h4>Halt (C)</h4>Einheiten brechen ihre aktuelle Aufgabe ab.', state: () => 'ok', act: () => g.issue({ c: 'stop', ids: own.map((u) => u.i) }) });
       if (workers.length) {
         while (out.length < 11) out.push(null as unknown as CmdButton);
         const era = this.buildPage;
         out[11] = {
-          key: 'V', glyph: era ? '◂' : '▸', label: era ? 'Grundbauten' : 'Epochenbauten',
+          key: 'V', symbol: era ? 'left' : 'right', label: era ? 'Grundbauten' : 'Epochenbauten',
           tip: () => era ? '<h4>Grundbauten (V)</h4>Zurück zu den Gebäuden des 17. Jahrhunderts.' : `<h4>Epochenbauten (V)</h4>Gebäude des 18., 20. und 22. Jahrhunderts. Freigeschaltet bis: ${AGES[c.age(c.me)].name}.`,
           state: () => 'ok',
           act: () => {
@@ -442,7 +469,7 @@ export class Hud {
       if (!b.b) {
         while (out.length < 11) out.push(null as unknown as CmdButton);
         out.push({
-          key: 'V', glyph: '✖', label: 'Abbrechen', tip: () => '<h4>Bau abbrechen (V)</h4>Die Baustelle wird entfernt, 75 % der Kosten werden erstattet.',
+          key: 'V', symbol: 'cross', label: 'Abbrechen', tip: () => '<h4>Bau abbrechen (V)</h4>Die Baustelle wird entfernt, 75 % der Kosten werden erstattet.',
           state: () => 'ok', act: () => g.issue({ c: 'cancel', b: b.i }),
         });
         return out;
@@ -460,19 +487,19 @@ export class Hud {
         });
         while (out.length < 8) out.push(null as unknown as CmdButton);
         out.push({
-          key: 'Y', glyph: '⚑', label: 'Sammelpunkt',
+          key: 'Y', symbol: 'flag', label: 'Sammelpunkt',
           tip: () => '<h4>Sammelpunkt</h4>Bei ausgewähltem Gebäude per Rechtsklick auf die Karte setzen. Neue Einheiten laufen dorthin (Arbeiter auf einem Baum schlagen sofort Holz).',
           state: () => 'ok', act: () => g.hud.message('Rechtsklick auf die Karte setzt den Sammelpunkt.'),
         });
         while (out.length < 11) out.push(null as unknown as CmdButton);
         out.push({
-          key: 'V', glyph: '✖', label: 'Abbrechen', tip: () => '<h4>Ausbildung abbrechen (V)</h4>Entfernt die letzte Einheit aus der Warteschlange und erstattet die Kosten.',
+          key: 'V', symbol: 'cross', label: 'Abbrechen', tip: () => '<h4>Ausbildung abbrechen (V)</h4>Entfernt die letzte Einheit aus der Warteschlange und erstattet die Kosten.',
           state: () => (b.q?.length ? 'ok' : 'na'), act: () => g.issue({ c: 'cancel', b: b.i }),
         });
       }
       if (d.process) {
         out.push({
-          key: 'Q', glyph: b.ha ? '▶' : '⏸', label: b.ha ? 'Fortsetzen' : 'Anhalten',
+          key: 'Q', symbol: b.ha ? 'right' : 'pause', label: b.ha ? 'Fortsetzen' : 'Anhalten',
           tip: () => `<h4>${b.ha ? 'Verarbeitung fortsetzen' : 'Verarbeitung anhalten'} (Q)</h4>${d.name} verbraucht ${costText(d.process!.input)} je Durchgang, sobald genug da ist, und lässt dabei mindestens ${costText(reserveFor(d.process!.input))} übrig. Angehalten verbraucht es nichts.`,
           state: () => (b.ha ? 'on' : 'ok'), act: () => g.issue({ c: 'auto', b: b.i, on: !!b.ha }),
         });
@@ -490,7 +517,7 @@ export class Hud {
           act: () => g.issue({ c: 'sell', b: b.i }),
         });
         out.push({
-          key: 'W', glyph: '↻', label: b.as ? 'Auto: an' : 'Auto: aus',
+          key: 'W', symbol: 'return', label: b.as ? 'Auto: an' : 'Auto: aus',
           tip: () => '<h4>Automatischer Verkauf (W)</h4>Verkauft Waren selbstständig, sobald genug vorhanden sind.',
           state: () => (b.as ? 'on' : 'ok'), act: () => g.issue({ c: 'auto', b: b.i, on: !b.as }),
         });
@@ -518,7 +545,7 @@ export class Hud {
         while (out.length < 12) out.push(null as unknown as CmdButton);
         if (!out[9])
           out[9] = {
-            key: 'X', glyph: '🔨', label: 'Reparieren',
+            key: 'X', symbol: 'wrench', label: 'Reparieren',
             tip: () => `<h4>Reparieren (X)</h4>Schickt bis zu drei Arbeiter (untätige zuerst). Eine volle Reparatur kostet etwa ein Drittel des Holzpreises.<br>Alternativ: Arbeiter wählen und Rechtsklick auf das beschädigte Gebäude.`,
             state: () => ([...c.units.values()].some((u) => u.o === c.me && u.t === 'arbeiter') ? 'ok' : 'na'),
             act: () => {
@@ -541,7 +568,7 @@ export class Hud {
         const k = free([4, 5, 6, 7]);
         if (k >= 0)
           out[k] = {
-            key: KEYS[k], glyph: '⌛', label: `Ins ${next.short}`,
+            key: KEYS[k], symbol: 'up', label: `Ins ${next.short}`,
             tip: () => {
               const why = c.ageBlock(b);
               return `<h4>Aufstieg: ${next.name} (${next.year}, ${KEYS[k]})</h4><div><b>${esc(next.title)}.</b> ${esc(next.desc)}</div>
@@ -560,7 +587,7 @@ export class Hud {
           if (k < 0) break;
           const t = TECHS[id];
           out[k] = {
-            key: KEYS[k], glyph: '✦', label: t.name,
+            key: KEYS[k], symbol: 'star', label: t.name,
             tip: () => {
               const why = c.techBlock(b, id as TechId);
               return `<h4>Forschung: ${esc(t.name)} (${KEYS[k]})</h4><div>${esc(t.desc)}</div>
@@ -575,7 +602,7 @@ export class Hud {
       if (b.u !== undefined) {
         while (out.length < 11) out.push(null as unknown as CmdButton);
         out[10] = {
-          key: 'C', glyph: '⨯', label: 'Vorhaben stopp',
+          key: 'C', symbol: 'cross', label: 'Vorhaben stopp',
           tip: () => `<h4>Vorhaben abbrechen (C)</h4>${esc(this.projectText(b))}. Abbrechen erstattet die vollen Kosten.`,
           state: () => 'ok', act: () => g.issue({ c: 'upcancel', b: b.i }),
         };
@@ -587,7 +614,7 @@ export class Hud {
         if (l < ups.length + 1) {
           const up = ups[l - 1];
           out[10] = {
-            key: 'C', glyph: '▲', label: `Stufe ${LEVEL_ROMAN[l + 1]}`,
+            key: 'C', symbol: 'up', label: `Stufe ${LEVEL_ROMAN[l + 1]}`,
             tip: () => {
               const why = c.upgradeBlock(b);
               return `<h4>Ausbau: ${esc(up.name)} (Stufe ${LEVEL_ROMAN[l + 1]}, C)</h4><div>${esc(up.desc)}</div>
@@ -603,7 +630,7 @@ export class Hud {
       if (b.b && b.t !== 'dorfzentrum' && b.u === undefined && !b.q?.length) {
         while (out.length < 12) out.push(null as unknown as CmdButton);
         out[11] = {
-          key: 'V', glyph: '⚒', label: g.demolishArmed(b.i) ? 'Wirklich?' : 'Abreißen',
+          key: 'V', symbol: 'cross', label: g.demolishArmed(b.i) ? 'Wirklich?' : 'Abreißen',
           tip: () => `<h4>Abreißen (V oder Entf)</h4>Reißt ${esc(c.bname(b))} ab und erstattet ${Math.round(RULES.demolishRefund * 100)} % der Baukosten (anteilig weniger bei Schäden). Zur Sicherheit zweimal klicken.`,
           state: () => (g.demolishArmed(b.i) ? 'on' : 'ok'), act: () => g.requestDemolish(b.i),
         };
@@ -629,7 +656,7 @@ export class Hud {
   private renderCard(): void {
     // Rohstoffe ändern sich häufig. Die Knöpfe dabei nicht ersetzen: sonst
     // verlieren laufende Touch-Gesten ihr Ziel, insbesondere langes Drücken.
-    const layout = this.buttons.map((b) => b ? `${b.key}|${b.label}|${b.icon}|${b.glyph}` : '').join(';');
+    const layout = this.buttons.map((b) => b ? `${b.key}|${b.label}|${b.icon}|${b.symbol}` : '').join(';');
     if (layout === this.cardLayout && this.card.childElementCount === 12) {
       this.card.querySelectorAll<HTMLElement>('.cmd').forEach((el) => {
         const st = this.buttons[Number(el.dataset.k)]?.state() ?? 'na';
@@ -638,6 +665,7 @@ export class Hud {
       return;
     }
     this.cardLayout = layout;
+    this.card.classList.toggle('shortcuts', this.buttons.length === 4 && this.buttons[0]?.key === 'H');
     const html: string[] = [];
     for (let k = 0; k < 12; k++) {
       const b = this.buttons[k];
@@ -646,7 +674,7 @@ export class Hud {
         continue;
       }
       const st = b.state();
-      html.push(`<button type="button" class="cmd ${st === 'ok' ? '' : st}" aria-label="${esc(b.label)}" data-k="${k}">${b.icon ? `<img src="${b.icon}" alt="">` : `<span class="glyph">${b.glyph ?? ''}</span>`}<span class="k">${b.key}</span><span class="lbl"><span class="full">${esc(b.label)}</span><span class="compact">${esc(SHORT_LABELS[b.label] ?? b.label)}</span></span></button>`);
+      html.push(`<button type="button" class="cmd ${st === 'ok' ? '' : st}" aria-label="${esc(b.label)}" data-k="${k}">${b.icon ? `<img src="${b.icon}" alt="">` : `<img class="symbol" src="./kenney/icons/${b.symbol}.png" alt="">`}<span class="k">${b.key}</span><span class="lbl"><span class="full">${esc(b.label)}</span><span class="compact">${esc(SHORT_LABELS[b.label] ?? b.label)}</span></span></button>`);
     }
     this.card.innerHTML = html.join('');
     this.card.querySelectorAll<HTMLElement>('.cmd').forEach((el) => {

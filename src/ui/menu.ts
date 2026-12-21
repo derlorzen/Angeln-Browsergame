@@ -1,16 +1,15 @@
+import { loadTown } from '../render/town';
+import { chapters, objectives, progress } from '../data/campaign';
 // Menüs: Hauptmenü, Einzelspiel, Mehrspieler (manueller Code-Austausch + Lobby), Einstellungen, Texte.
 import { sound } from '../audio/sound';
 import { RULES } from '../data/defs';
-import { ClientState } from '../game/client';
 import { GuestDriver, HostDriver, LocalDriver } from '../game/drivers';
 import { Game } from '../game/game';
 import { PeerLink } from '../net/peer';
 import { PROTOCOL_VERSION, parseGuestMsg, parseHostMsg, seated, type HostMsg, type LobbyPlayer, type LobbyState } from '../net/protocol';
 import { Room, RoomError, cleanCode, formatCode } from '../net/rooms';
 import { SignalError } from '../net/signal';
-import { createRenderer } from '../render/factory';
 import { ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle } from '../render/artstyles';
-import type { BaseRenderer } from '../render/view';
 import { PLAYER_COLORS, PLAYER_COLOR_NAMES, portrait } from '../render/sprites';
 import { FACTIONS, FACTION_DEFS, type FactionId } from '../data/factions';
 import { MAP_IDS, MAP_INFO, REAL_MAP_IDS, generateMap, type MapId } from '../sim/map';
@@ -18,6 +17,8 @@ import { World } from '../sim/world';
 import { AI } from '../ai/ai';
 import { clearAutosave, loadSettings, readAutosave, readSave, saveSettings, writeAutosave, writeSave, type SaveGame, type Settings } from '../storage/save';
 import { BACKGROUND_HTML, GUIDE_HTML, NETWORK_HTML } from './texts';
+import { chart } from './chart';
+import { markStart, previewMap } from './preview';
 import { CREST_SVG } from './skin';
 
 const names4 = new Map<MapId, string[]>();
@@ -35,6 +36,7 @@ const goalOptions = (sel: number) =>
 const autoLabel = (w: World) => {
   const secs = Math.floor(w.tick / RULES.tickRate);
   const me = w.players[0];
+  if (w.opts.chapter !== undefined) return `Chronik · ${chapters[w.opts.chapter].title} · ${Math.floor(secs / 60)} min`;
   return `${MAP_INFO[w.opts.mapId ?? 'schlei'].name} · ${FACTION_DEFS[me.faction].name} · ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} min`;
 };
 const randomMap = (): MapId => REAL_MAP_IDS[Math.floor(Math.random() * REAL_MAP_IDS.length)];
@@ -54,9 +56,10 @@ export class Menu {
   private link: PeerLink | null = null;
   /** Lobby sauber verlassen (Verbindungen schließen, Spielcode freigeben) */
   private lobbyCleanup: (() => void) | null = null;
-  private bg: { r: BaseRenderer | null; raf: number; alive: boolean } | null = null;
 
   start(): void {
+    void loadTown();
+    this.root.insertAdjacentHTML('afterbegin', chart);
     setArtStyle(this.settings.artStyle);
     // Einladungslink: ?spiel=CODE öffnet direkt „Mit Spielcode beitreten“
     const code = new URLSearchParams(location.search).get('spiel');
@@ -66,62 +69,8 @@ export class Menu {
     } else this.main();
   }
 
-  // ---------------------------------------------------------------- Hintergrundbild aus echten Spielgrafiken
-  private startBackdrop(): void {
-    if (this.bg) return;
-    const cv = document.createElement('canvas');
-    cv.id = 'menu-bg';
-    this.root.prepend(cv);
-    const c = new ClientState(4711, 0, randomMap());
-    c.vis.fill(2);
-    c.visVersion++;
-    const sl = c.map.slots[0];
-    const fake = (i: number, t: Parameters<typeof c.buildings.set>[1]['t'], x: number, y: number, o = 0) =>
-      c.buildings.set(i, { i, k: 1, t, o, x, y, h: 1, m: 1, b: 1, p: 100, ac: 1 });
-    const fac = FACTIONS[Math.floor(Math.random() * FACTIONS.length)];
-    c.players = [{ id: 0, name: '', color: FACTIONS.indexOf(fac), faction: fac, prestige: 0, defeated: false, age: 1 }];
-    fake(1, 'dorfzentrum', sl.x, sl.y);
-    fake(2, 'muehle', sl.x - 4, sl.y + 1);
-    fake(3, 'wohnhaus', sl.x + 4, sl.y - 1);
-    fake(4, 'wohnhaus', sl.x + 1, sl.y - 4);
-    fake(5, 'bauernhof', sl.x - 4, sl.y + 5);
-    fake(6, 'raeucherei', sl.x + 4, sl.y + 3);
-    const bg: { r: BaseRenderer | null; raf: number; alive: boolean } = { r: null, raf: 0, alive: true };
-    this.bg = bg;
-    void createRenderer(cv, c, this.settings.renderer).then((r) => {
-      if (!bg.alive) return r.destroy();
-      bg.r = r;
-      const resize = () => bg.alive && r.resize(window.innerWidth, window.innerHeight);
-      resize();
-      window.addEventListener('resize', resize);
-      r.cam.z = 1.2;
-      const t0 = performance.now();
-      let last = 0;
-      const loop = (t: number) => {
-        if (!bg.alive) return;
-        bg.raf = requestAnimationFrame(loop);
-        // langsamer Schwenk: 12 Bilder/s genügen und lassen Rechenzeit für Verbindungsaufbau und Lobby
-        if (t - last < 80) return;
-        last = t;
-        const k = (t - t0) / 1000;
-        r.centerOn(sl.x + 1.5 + Math.sin(k * 0.05) * 4, sl.y + 2.5 + Math.cos(k * 0.04) * 3);
-        r.frame(t, { selected: new Set(), placement: null, drag: null, hover: 0 });
-      };
-      bg.raf = requestAnimationFrame(loop);
-    });
-  }
-  private stopBackdrop(): void {
-    if (!this.bg) return;
-    cancelAnimationFrame(this.bg.raf);
-    this.bg.alive = false;
-    this.bg.r?.destroy();
-    this.bg = null;
-    document.getElementById('menu-bg')?.remove();
-  }
-
   private show(html: string, wide = false): HTMLElement {
-    this.root.classList.remove('hidden');
-    this.startBackdrop();
+    this.root.classList.remove('hidden', 'home');
     let box = this.root.querySelector<HTMLElement>('.menu-box');
     if (!box) {
       box = document.createElement('div');
@@ -129,8 +78,13 @@ export class Menu {
       this.root.appendChild(box);
     }
     box.classList.toggle('wide', wide);
+    const lobbyScroll = box.querySelector('.lobby-table') ? box.scrollTop : 0;
     box.innerHTML = html;
-    box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => sound.unlock()));
+    box.scrollTop = box.querySelector('.lobby-table') ? lobbyScroll : 0;
+    box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      sound.unlock();
+      if (b.dataset.a !== 'sound') sound.play(b.dataset.a === 'guide' || b.dataset.a === 'bg' ? 'page' : 'click');
+    }));
     return box;
   }
 
@@ -145,23 +99,41 @@ export class Menu {
     this.closeLink();
     const save = readSave();
     const auto = readAutosave();
+    const action = (key: string, icon: string, label: string, attrs = '') =>
+      `<button class="btn" data-a="${key}" ${attrs}><img src="./kenney/icons/${icon}.png" alt="">${label}</button>`;
     const box = this.show(`
-      <div class="title-block">${CREST_SVG}<div><h1 class="title">Angeln</h1><div class="sub">Fürsten der Schlei</div><div class="sub2">Echtzeit-Strategie um 1600</div></div></div>
-      <div class="menu-col">
-        ${auto ? `<button class="btn primary" data-a="resume">Letzte Partie fortsetzen</button>
-        <div class="note" style="text-align:center;margin:-2px 0 4px">${esc(auto.label ?? '')} · gesichert ${new Date(auto.savedAt).toLocaleString('de-DE')}${auto.mp ? '<br>Mehrspieler: wird gegen die KI fortgesetzt' : ''}</div>` : ''}
-        <button class="btn ${auto ? '' : 'primary'}" data-a="sp">Einzelspiel gegen die KI</button>
-        <button class="btn" data-a="load" ${save ? '' : 'disabled'}>Spielstand laden${save ? ` (${new Date(save.savedAt).toLocaleString('de-DE')})` : ''}</button>
-        <button class="btn" data-a="host">Mehrspieler: Spiel erstellen</button>
-        <button class="btn" data-a="join">Mehrspieler: Mit Spielcode beitreten</button>
-        <button class="btn" data-a="guide">Spielanleitung</button>
-        <button class="btn" data-a="bg">Hintergrund &amp; Quellen</button>
-        <button class="btn" data-a="settings">Einstellungen &amp; Netzwerk</button>
+      <div class="title-block">${CREST_SVG}<h1 class="title">Angeln</h1><div class="sub">Fürsten der Schlei</div></div>
+      <div class="start-actions">
+        ${auto ? action('resume', 'next', 'Partie fortsetzen') + `<div class="note">${esc(auto.label ?? '')} · ${new Date(auto.savedAt).toLocaleString('de-DE')}${auto.mp ? '<br>Mehrspieler wird gegen die KI fortgesetzt' : ''}</div>` : ''}
+        ${action('sp', 'singleplayer', 'Einzelspiel gegen die KI')}
+        ${action('campaign', 'flag', 'Kampagne · Chronik der Küsten')}
+        ${action('load', 'open', 'Spielstand laden', save ? `title="Gespeichert am ${new Date(save.savedAt).toLocaleString('de-DE')}"` : 'disabled title="Kein manueller Spielstand"')}
+        <div class="divider">Mehrspieler · 2 bis 4 Spieler</div>
+        ${action('host', 'multiplayer', 'Spiel erstellen')}
+        ${action('join', 'key', 'Mit Spielcode beitreten')}
       </div>
-      <p class="note" style="text-align:center;margin-top:12px">Alle Grafiken und Klänge werden im Browser erzeugt · bis zu vier Spieler</p>`);
+      <div class="home-links">
+        ${action('settings', 'gear', 'Einstellungen')}
+        ${action('guide', 'question', 'Anleitung')}
+        ${action('bg', 'information', 'Quellen')}
+      </div>
+      <button data-a="sound" class="btn sound-switch" title="Ton umschalten"></button>`);
+    this.root.classList.add('home');
+    const syncSound = () => {
+      const btn = box.querySelector('[data-a=sound]')!;
+      btn.innerHTML = `<img alt="" src="./kenney/icons/audio${sound.muted ? 'Off' : 'On'}.png">${sound.muted ? 'Ton aus' : 'Ton an'}`;
+      btn.setAttribute('aria-pressed', String(!sound.muted));
+    };
+    syncSound();
     this.bind(box, {
+      sound: () => {
+        sound.setMuted(!sound.muted);
+        syncSound();
+        sound.play('click');
+      },
       resume: () => this.resumeAuto(),
       sp: () => this.singleSetup(),
+      campaign: () => this.chronicle(),
       load: () => this.loadGame(),
       host: () => this.hostScreen(),
       join: () => this.joinScreen(),
@@ -209,21 +181,38 @@ export class Menu {
   // ---------------------------------------------------------------- Einzelspiel
   private singleSetup(): void {
     const s = this.settings;
+    const seed = (Math.random() * 2 ** 31) | 0;
     const box = this.show(`<h2>Einzelspiel</h2>
+      <div class="setup">
+      <section><h3>Eure Siedlung</h3>
       <div class="row"><label>Euer Name</label><input type="text" data-f="name" maxlength="20" value="${esc(s.name)}"></div>
-      <div class="row"><label>Eure Partei</label><select data-f="fac">${this.factionOptions(s.faction)}</select></div>
+      <div class="row"><label>Eure Partei</label><select data-f="fac">${this.factionOptions(s.faction, true)}</select></div>
       <div data-info></div>
       <div class="row"><label>Farbe</label><select data-f="color">${this.colorOptions(0)}</select></div>
+      </section>
+      <section><h3>Schauplatz</h3>
       <div class="row"><label>Karte</label><select data-f="map">${this.mapOptions(s.map, true)}</select></div>
+      <div class="map-preview"><canvas role="img"></canvas><div class="note">Gold · Euer Start &nbsp; Rot · Weitere Plätze &nbsp; Weiß · Markt</div></div>
       <div data-mapinfo></div>
       <div class="row"><label>Startort</label><select data-f="slot"></select></div>
+      </section>
+      <section><h3>Gegenspieler</h3>
       <div class="row"><label>KI-Gegner</label><select data-f="n"><option value="1" selected>1 Gegner</option><option value="2">2 Gegner (große Karte)</option><option value="3">3 Gegner (große Karte)</option></select>
         <select data-f="ai"><option value="leicht">leicht (zum Kennenlernen)</option><option value="normal" selected>normal</option></select>
-        <select data-f="aifac"><option value="zufall">zufällige Partei</option>${this.factionOptions(null)}</select></div>
+        <select data-f="aifac"><option value="zufall">zufällige Partei</option>${this.factionOptions(null, true)}</select></div>
+      </section>
+      <section><h3>Spielregeln</h3>
       <div class="row"><label>Prestigeziel</label><select data-f="goal">${goalOptions(RULES.prestigeGoalDefault)}</select></div>
       <div class="row"><label>Startrohstoffe</label><select data-f="rich"><option value="0">normal</option><option value="1">reichlich</option></select></div>
       <div class="row"><label>Lehrmeister</label><select data-f="tut"><option value="1" ${s.tutorialDone ? '' : 'selected'}>an</option><option value="0" ${s.tutorialDone ? 'selected' : ''}>aus</option></select></div>
-      <div class="row"><button class="btn primary" data-a="go">Partie beginnen</button><button class="btn" data-a="back">Zurück</button></div>`);
+      </section></div>
+      <div class="row start-row"><button class="btn primary" data-a="go">Partie beginnen</button><button class="btn" data-a="back">Zurück</button></div>`, true);
+    for (const label of box.querySelectorAll<HTMLLabelElement>('.setup .row label')) {
+      const input = label.nextElementSibling as HTMLElement;
+      label.htmlFor = input.id = 'setup-' + input.dataset.f;
+    }
+    box.querySelector('[data-f=ai]')!.setAttribute('aria-label', 'Schwierigkeitsgrad');
+    box.querySelector('[data-f=aifac]')!.setAttribute('aria-label', 'Partei der Gegner');
     const f = (k: string) => box.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-f="${k}"]`)!.value;
     const info = () => (box.querySelector('[data-info]')!.innerHTML = this.factionInfo(f('fac') as FactionId, Number(f('color'))));
     box.querySelector('[data-f=fac]')!.addEventListener('change', info);
@@ -235,8 +224,19 @@ export class Menu {
       const sel = box.querySelector<HTMLSelectElement>('[data-f=slot]')!;
       const cur = sel.value || '0';
       const n = Number(f('n')) + 1;
-      const names = m === 'zufall' ? (n > 2 ? ['Platz 1', 'Platz 2', 'Platz 3', 'Platz 4'] : ['Norden', 'Süden']) : slotNames(m, n);
+      const map = m === 'zufall' ? null : generateMap(seed, m, n);
+      const names = map ? map.slots.slice(0, n > 2 ? 4 : 2).map(s => s.name)
+        : n > 2 ? ['Platz 1', 'Platz 2', 'Platz 3', 'Platz 4'] : ['Norden', 'Süden'];
       sel.innerHTML = names.map((n, k) => `<option value="${k}" ${String(k) === cur ? 'selected' : ''}>${n}</option>`).join('');
+      const panel = box.querySelector<HTMLElement>('.map-preview')!;
+      panel.hidden = m === 'zufall';
+      sel.onchange = null;
+      if (map) {
+        const tile = previewMap(map);
+        const draw = () => markStart(panel.querySelector('canvas')!, tile, map, Number(sel.value), n);
+        sel.onchange = draw;
+        draw();
+      }
     };
     box.querySelector('[data-f=map]')!.addEventListener('change', mapInfo);
     box.querySelector('[data-f=n]')!.addEventListener('change', mapInfo);
@@ -247,7 +247,6 @@ export class Menu {
         const name = f('name').trim().slice(0, 20) || 'Spieler';
         this.settings.name = name;
         this.settings.tutorialDone = true;
-        saveSettings(this.settings);
         const color = Number(f('color'));
         const slot = Number(f('slot'));
         const nAI = Number(f('n'));
@@ -273,7 +272,7 @@ export class Menu {
           return { name: AI_NAMES[aiFac] + (dup ? ` der ${['Jüngere', 'Dritte', 'Vierte'][dup - 1] ?? ''}` : ''), color: freeColors[k], slot: freeSlots[k], isAI: true, aiLevel: f('ai') as 'leicht' | 'normal', faction: aiFac };
         });
         const world = new World({
-          seed: (Math.random() * 2 ** 31) | 0,
+          seed,
           mapId,
           players: [{ name, color, slot, isAI: false, faction }, ...ais],
           prestigeGoal: Number(f('goal')),
@@ -284,8 +283,44 @@ export class Menu {
     });
   }
 
+  private chronicle(index = Math.min(progress(), chapters.length - 1)): void {
+    const done = progress();
+    const ch = chapters[index];
+    const box = this.show(`<h2>Chronik der Küsten</h2>
+      <div class="chronicle">
+        <nav>${chapters.map((c, i) => `<button class="btn" data-ch="${i}" aria-pressed="${i === index}" ${i > done ? 'disabled' : ''}>
+          ${c.year}<span> · ${c.place}</span> ${i < done ? '✓' : i > done ? 'gesperrt' : ''}</button>`).join('')}</nav>
+        <article><img alt="" src="./kenney/chart/${['mill','houses','ship'][index]}.png">
+          <small>Kapitel ${index+1} von ${chapters.length} · ${ch.year}</small>
+          <h3>${ch.title}</h3><p>${ch.history}</p>
+          <strong>Euer Auftrag</strong><p>${ch.order}</p>
+          ${objectives(ch).map(g => `<div>${g.label} · ${g.target}</div>`).join('')}
+        </article>
+      </div>
+      <p class="note">Historischer Hintergrund mit erfundenen Aufträgen. Erfüllt alle Ziele und schützt euer Dorfzentrum. Die Kampagne bleibt im 17. Jahrhundert.</p>
+      <div class="row"><button class="btn" data-a="back">Zurück</button><button class="btn primary" data-a="begin">${index < done ? 'Erneut spielen' : 'Kapitel starten'}</button></div>`, true);
+    for (const b of box.querySelectorAll<HTMLButtonElement>('[data-ch]'))
+      b.onclick = () => this.chronicle(Number(b.dataset.ch));
+    this.bind(box, {
+      back: () => this.main(),
+      begin: () => {
+        const rival = ch.slot ? 'daenen' : 'schwansen';
+        this.launchLocal(new World({
+          chapter: index, seed: ch.year, mapId: ch.mapId, prestigeGoal: 0,
+          players: [
+            { name: this.settings.name || 'Spieler', slot: ch.slot, faction: ch.faction, color: 0, isAI: false },
+            { name: AI_NAMES[rival], slot: 1 - ch.slot, faction: rival, color: 1, isAI: true, aiLevel: index < 2 ? 'leicht' : 'normal' },
+          ],
+        }), false);
+      },
+    });
+  }
+
   private launchLocal(world: World, tutorial: boolean, aiStates?: import('../ai/ai').AIState[]): void {
     const driver = new LocalDriver(world, 0, aiStates);
+    const index = world.opts.chapter ?? -1;
+    const ch = chapters[index];
+    driver.client.campaign = !!ch;
     const snap = (): SaveGame => ({ v: 1, savedAt: Date.now(), me: 0, world: world.serialize(), ais: driver.ais.map((a) => a.s), tutorial });
     this.enterGame(
       () => Game.create(driver, {
@@ -294,7 +329,18 @@ export class Menu {
         onExit: () => this.exitGame(),
         onSave: () => writeSave(snap()),
         autosave: () => writeAutosave({ ...snap(), label: autoLabel(world) }),
-        onFinished: () => clearAutosave(),
+        campaign: ch ? {
+          chapter: ch, goals: () => objectives(ch, world),
+          next: () => {
+            this.exitGame();
+            this.chronicle(world.winner === 0 ? Math.min(index + 1, chapters.length - 1) : index);
+          },
+          final: index === chapters.length - 1,
+        } : undefined,
+        onFinished: () => {
+          clearAutosave();
+          if (ch && world.winner === 0) progress(index + 1);
+        },
       }, this.settings.renderer),
     );
   }
@@ -336,7 +382,6 @@ export class Menu {
   }
 
   private enterGame(make: () => Promise<Game>): void {
-    this.stopBackdrop();
     this.root.classList.add('hidden');
     void make().then(
       (g) => {
@@ -382,6 +427,7 @@ export class Menu {
     const previews = this.artPreview();
     const box = this.show(`<h2>Einstellungen &amp; Netzwerk</h2>
       <div class="row"><label>Spielername</label><input type="text" data-f="name" maxlength="20" value="${esc(this.settings.name)}"></div>
+      <div class="row"><label for="volume">Lautstärke</label><input id="volume" type="range" min="0" max="100" value="${Math.round(sound.volume * 100)}"><output for="volume">${Math.round(sound.volume * 100)} %</output></div>
       <div class="row"><label>Grafikstil</label><select data-f="artStyle">${artStyleOptions(this.settings.artStyle)}</select></div>
       <div class="art-preview-grid" aria-label="Grafikvorschau">${previews}</div>
       <p class="note">Die Vorschau zeigt dieselben Einheiten und Gebäude mit unterschiedlichen Materialien und Formen. Die Spielregeln bleiben gleich.</p>
@@ -396,6 +442,8 @@ export class Menu {
       <div class="row"><label>TURN Benutzer/Passwort</label><input type="text" data-f="tu" size="14" value="${esc(ice.turnUser)}"><input type="text" data-f="tp" size="14" value="${esc(ice.turnPass)}"></div>
       ${NETWORK_HTML}
       <div class="row"><button class="btn primary" data-a="save">Speichern</button><button class="btn" data-a="back">Zurück</button><span data-msg class="ok"></span></div>`);
+    const volume = box.querySelector<HTMLInputElement>('#volume')!;
+    volume.addEventListener('input', () => { box.querySelector('output')!.textContent = volume.value + ' %'; });
     const artSelect = box.querySelector<HTMLSelectElement>('[data-f=artStyle]')!;
     const refreshArt = () => box.querySelectorAll<HTMLButtonElement>('[data-art]').forEach((btn) =>
       btn.setAttribute('aria-pressed', String(btn.dataset.art === artSelect.value)));
@@ -422,19 +470,16 @@ export class Menu {
           msg.textContent = 'TURN-Adresse muss mit „turn:“ beginnen.';
           return;
         }
+        if (Number(volume.value) !== Math.round(sound.volume * 100)) sound.setVolume(Number(volume.value) / 100);
+        sound.play('coin');
         this.settings.name = v('name').slice(0, 20) || 'Spieler';
         this.settings.renderer = box.querySelector<HTMLSelectElement>('[data-f=renderer]')!.value === 'canvas' ? 'canvas' : 'auto';
         const artValue = box.querySelector<HTMLSelectElement>('[data-f=artStyle]')!.value;
         this.settings.artStyle = artValue === 'cartoon' ? 'cartoon' : artValue === 'retro' ? 'retro' : 'realistic';
-        this.settings.artVersion = 2;
         this.settings.hints = box.querySelector<HTMLInputElement>('[data-f=hints]')!.checked;
         this.settings.ice = { mode, stunUrl: stun, turnUrl: turn, turnUser: v('tu'), turnPass: v('tp') };
         saveSettings(this.settings);
-        if (getArtStyle() !== this.settings.artStyle) {
-          setArtStyle(this.settings.artStyle);
-          this.stopBackdrop();
-          this.startBackdrop();
-        }
+        setArtStyle(this.settings.artStyle);
         msg.className = 'ok';
         msg.textContent = 'Gespeichert. Der gewählte Grafikstil ist aktiv.';
       },
@@ -571,12 +616,15 @@ export class Menu {
             if (room !== r) return;
             if (ev.t === 'closed') {
               window.clearTimeout(timer);
+              window.clearTimeout(slow);
               st.textContent = '';
               setMsg(ev.reason);
             } else if (ev.t === 'msg' && ev.from === 0) {
               if (ev.data.startsWith('{')) {
                 // Fehlermeldung des Hosts (z. B. Spiel voll)
                 window.clearTimeout(timer);
+                window.clearTimeout(slow);
+                st.textContent = '';
                 try {
                   setMsg(String((JSON.parse(ev.data) as { err?: string }).err ?? 'Abgelehnt.'));
                 } catch {
@@ -937,6 +985,12 @@ export class Menu {
             note = `${ev.name} verbindet sich …`;
             render();
           } catch (e) {
+            // Den Gast nicht bis zum Timeout warten lassen. Keine internen Fehler übertragen.
+            pending.get(ev.id)?.close();
+            pending.delete(ev.id);
+            void room.send(ev.id, JSON.stringify({
+              err: 'Der Host konnte keine Verbindung anbieten. Prüft die Netzwerkeinstellungen und versucht es erneut.',
+            })).catch(() => undefined);
             note = `Verbindung zu ${ev.name} fehlgeschlagen: ${(e as Error).message}`;
             render();
           }

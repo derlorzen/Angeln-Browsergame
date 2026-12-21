@@ -1,3 +1,6 @@
+import { Coast } from '../render/coast';
+import { ledger } from '../ui/economy';
+import type { chapters, objectives } from '../data/campaign';
 // Spielbildschirm: verbindet Treiber, Darstellung, HUD und Eingabe. Darstellung via requestAnimationFrame,
 // Simulation im Treiber mit festen Takten.
 import { sound } from '../audio/sound';
@@ -19,6 +22,12 @@ import { AGES, TECHS } from '../data/ages';
 import { TouchInput, type TouchMode } from './touch';
 
 export interface GameOptions {
+  campaign?: {
+    chapter: typeof chapters[number];
+    goals: () => ReturnType<typeof objectives>;
+    final: boolean;
+    next: () => void;
+  };
   tutorial: boolean;
   onExit: () => void;
   onSave?: () => string | null;
@@ -60,6 +69,7 @@ export class Game {
   private inputCleanup: (() => void)[] = [];
   private switchingArt = false;
   private canvas: HTMLCanvasElement;
+  private coast: Coast;
   private dialogEl = document.getElementById('dialog')!;
   private idleIdx = 0;
   private touch!: TouchInput;
@@ -84,13 +94,20 @@ export class Game {
     this.client = driver.client;
     this.renderer = renderer;
     this.canvas = renderer.canvas;
+    this.coast = new Coast(this.canvas);
+    document.addEventListener('visibilitychange', this.silenceHidden);
+    this.cleanup.push(() => document.removeEventListener('visibilitychange', this.silenceHidden));
     this.minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElement, this.client);
     this.hud = new Hud(this);
     this.tutorial = new Tutorial(this, opts.tutorial);
     this.resize();
+    // Große Bildschirme zeigen zu Beginn mehr Details der eigenen Siedlung.
+    if (!this.touchUI) this.renderer.cam.z = Math.min(1.45, Math.max(1, this.renderer.vw / 1080));
     this.centerHome();
     driver.onNotice = (text, fatal) => this.notice(text, fatal);
-    driver.onAfterTick = () => undefined;
+    // Zahlen beim Eintreffen des Zustands aktualisieren, unabhängig von der Zeichenfrequenz.
+    this.hud.updateTop();
+    driver.onAfterTick = () => this.hud.updateTop();
     this.bindInput();
     driver.start();
     this.raf = requestAnimationFrame((t) => this.loop(t));
@@ -145,6 +162,19 @@ export class Game {
       setTimeout(() => this.hud.update(true), 4100);
     }
     this.hud.update(true);
+  }
+
+  selectHome(): void {
+    const dz = [...this.client.buildings.values()].find((b) => b.o === this.client.me && b.t === 'dorfzentrum');
+    if (!dz) return;
+    this.placement = null;
+    this.attackMove = false;
+    this.canvas.style.cursor = 'default';
+    this.touch.mode = 'select';
+    this.selected = new Set([dz.i]);
+    this.renderer.centerOn(dz.x + 1.5, dz.y + 1.5);
+    this.hud.update(true);
+    sound.play('select');
   }
 
   selectIdleWorker(): void {
@@ -206,6 +236,11 @@ export class Game {
     if (!dz) return;
     this.renderer.centerOn(dz.x + 1.5, dz.y + 1.5);
     this.centered = true;
+    if (this.opts.campaign) {
+      const ch = this.opts.campaign.chapter;
+      this.hud.message(ch.title + ' · ' + ch.year + ' · Ziele über die Flagge oder P öffnen.', 'good');
+      return;
+    }
     const fd = FACTION_DEFS[this.client.faction(this.client.me)];
     this.hud.message(`Willkommen, ${this.client.mePlayer?.name ?? ''}! Ihr führt die ${fd.name} in ${this.client.map.slots[this.mySlot()]?.name ?? ''}. ${fd.motto}`, 'good');
     const foes = this.client.players.filter((p) => p.id !== this.client.me).map((p) => `${p.name} (${FACTION_DEFS[p.faction].name})`);
@@ -220,7 +255,12 @@ export class Game {
     return this.client.map.slots.findIndex((s) => s.x === dz.x && s.y === dz.y);
   }
 
+  private silenceHidden = () => {
+    if (document.hidden) sound.landscape(false, 0, false, 0, 0);
+  };
+
   destroy(): void {
+    this.coast.destroy();
     cancelAnimationFrame(this.raf);
     this.driver.stop();
     this.renderer.destroy();
@@ -305,8 +345,10 @@ export class Game {
     }
     else if (a === 'mute') {
       sound.setMuted(!sound.muted);
+      this.hud.syncMute();
       this.hud.message(sound.muted ? 'Ton aus.' : 'Ton an.');
-    } else if (a === 'menu') this.showMenu();
+    } else if (a === 'economy') this.showEconomy();
+    else if (a === 'menu') this.showMenu();
   }
 
   // ---------------------------------------------------------------- Hauptschleife
@@ -326,11 +368,18 @@ export class Game {
     if (this.placement) this.updatePlacement();
     const t0 = performance.now();
     this.renderer.frame(t, { selected: this.selected, placement: this.placement, drag: this.drag, hover: this.hover });
+    this.coast.draw(this.client, this.renderer, t, this.driver.paused || this.ended, this.selected);
     if ((this.client.tick & 1) === 0 || !this.minimapDrawn) {
       this.minimap.draw(this.renderer);
       this.minimapDrawn = true;
     }
-    this.hud.updateTop();
+    if (this.driver.kind !== 'local' && !this.dialogEl.classList.contains('hidden')) {
+      const list = this.dialogEl.querySelector<HTMLElement>('[data-ledger]');
+      if (list && Number(list.dataset.tick ?? -1) !== Math.floor(this.client.tick / 10)) {
+        list.dataset.tick = String(Math.floor(this.client.tick / 10));
+        this.refreshLedger(list);
+      }
+    }
     this.hud.update();
     this.updateTouchControls();
     this.tutorial.update();
@@ -414,7 +463,8 @@ export class Game {
       case 'sold':
         if (e.p === me) {
           sound.play('coin', 300);
-          const m = [...c.buildings.values()].find((b) => b.o === me && b.t === 'markt');
+          const m = e.b ? c.buildings.get(e.b) : [...c.buildings.values()].find((b) => b.o === me && b.t === 'markt');
+          if (m) this.coast.routes.dispatch(c, m);
           if (m) r.floatText(m.x + 1.5, m.y + 1.5, `+${e.taler} Taler  +${e.prestige} Prestige`, '#f5d878', now);
           this.tutorial.flag('sold');
         }
@@ -657,7 +707,7 @@ export class Game {
           this.attackMove = false;
           this.touch.mode = 'select';
           this.canvas.style.cursor = 'default';
-        } else if (a === 'home') this.keyDown(new KeyboardEvent('keydown', { key: 'h' }));
+        } else if (a === 'home') this.selectHome();
         else if (a === 'in' || a === 'out') {
           this.renderer.zoomAt(this.renderer.vw / 2, this.renderer.centerY, a === 'in' ? 1.2 : 1 / 1.2);
           this.tutorial.flag('cam');
@@ -863,6 +913,11 @@ export class Game {
       e.preventDefault();
       return;
     }
+    if (k.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      this.showEconomy();
+      return;
+    }
     if (k === 'F1') {
       e.preventDefault();
       this.showHelp();
@@ -914,12 +969,7 @@ export class Game {
       return;
     }
     if (k === 'h' || k === 'H' || k === 'Home') {
-      const dz = [...this.client.buildings.values()].find((b) => b.o === this.client.me && b.t === 'dorfzentrum');
-      if (dz) {
-        this.selected = new Set([dz.i]);
-        this.renderer.centerOn(dz.x + 1.5, dz.y + 1.5);
-        this.hud.update(true);
-      }
+      this.selectHome();
       return;
     }
     if (k === '.' || k === ',') {
@@ -981,6 +1031,7 @@ export class Game {
       <tr><td>Strg+1…9 / 1…9</td><td>Gruppe speichern / wählen (doppelt: hinspringen)</td></tr>
       <tr><td>H · Punkt · Leertaste</td><td>Dorfzentrum · untätiger Arbeiter · letzter Alarm</td></tr>
       <tr><td>Entf</td><td>Baustelle bzw. letzte Ausbildung abbrechen</td></tr>
+      <tr><td>P</td><td>Produktion, Engpässe und Aufträge</td></tr>
       <tr><td>Esc · F1 · F2 · F3 · M</td><td>Menü/Abbrechen · Hilfe · Lehrmeister · Leistungsanzeige · Ton</td></tr>
       </table>
       <h3 style="margin-top:10px">Wirtschaft in Kürze</h3>
@@ -1012,7 +1063,6 @@ export class Game {
       this.renderer = await createRenderer(this.canvas, this.client, rendererPref);
       const s = loadSettings();
       s.artStyle = next;
-      s.artVersion = 2;
       saveSettings(s);
       this.hud.message('Grafikstil: ' + ART_STYLE_NAMES[next]);
     } catch (e) {
@@ -1030,6 +1080,38 @@ export class Game {
     }
   }
 
+  private showEconomy(): void {
+    const el = this.openDialog(`<div class="ledger-head"><h2>Produktion</h2><button class="btn" data-close>Zurück</button></div>
+      ${this.driver.kind === 'local' ? '' : '<p class="note">Die Partie läuft weiter.</p>'}<div data-ledger></div>`);
+    el.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => this.closeDialog();
+    const list = el.querySelector<HTMLElement>('[data-ledger]')!;
+    this.refreshLedger(list);
+    list.onclick = (ev) => {
+      const id = (ev.target as Element).closest<HTMLElement>('[data-focus]')?.dataset.focus;
+      const b = this.client.buildings.get(Number(id));
+      if (!b || b.o !== this.client.me) return;
+      this.closeDialog();
+      this.placement = null;
+      this.attackMove = false;
+      this.canvas.style.cursor = 'default';
+      this.touch.mode = 'select';
+      this.selected = new Set([b.i]);
+      const d = this.client.bdl(b);
+      this.renderer.centerOn(b.x + d.w / 2, b.y + d.h / 2);
+      this.hud.update(true);
+    };
+  }
+
+  private lastLedger = '';
+  private refreshLedger(list: HTMLElement): void {
+    const html = ledger(this.client, this.opts.campaign);
+    if (list.childElementCount && this.lastLedger === html) return;
+    this.lastLedger = html;
+    const focus = (document.activeElement as HTMLElement)?.dataset.focus;
+    list.innerHTML = html;
+    if (focus) list.querySelector<HTMLButtonElement>(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
+  }
+
   showMenu(): void {
     const local = this.driver.kind === 'local';
     const el = this.openDialog(`<h2>Menü</h2>
@@ -1040,12 +1122,18 @@ export class Game {
           ${artStyleOptions(getArtStyle())}
         </select></div>
         ${this.opts.onSave ? '<button class="btn" data-a="save">Spiel speichern</button>' : ''}
+        <div class="row"><label><input type="checkbox" data-environment="weather" ${this.coast.weather ? 'checked' : ''}> Wetter und Tageszeiten</label><small>${this.coast.label}</small></div>
+        <div class="row"><label><input type="checkbox" data-environment="ambient" ${this.coast.ambient ? 'checked' : ''}> Umgebungsgeräusche</label></div>
+        <button class="btn" data-a="economy">Produktion und Aufträge</button>
         <button class="btn" data-a="help">Steuerung</button>
         <button class="btn" data-a="tut">Lehrmeister ein/aus</button>
         <button class="btn" data-a="mute">${sound.muted ? 'Ton einschalten' : 'Ton ausschalten'}</button>
         <button class="btn" data-a="resign">Aufgeben</button>
         <button class="btn" data-a="exit">Zum Hauptmenü</button>
       </div><div class="note" data-msg></div>`);
+    for (const option of ['weather', 'ambient'] as const) {
+      el.querySelector<HTMLInputElement>(`[data-environment=${option}]`)!.onchange = () => this.coast.toggle(option);
+    }
     const artSelect = el.querySelector<HTMLSelectElement>('[data-f=artStyle]')!;
     artSelect.addEventListener('change', () => {
       artSelect.disabled = true;
@@ -1063,6 +1151,7 @@ export class Game {
       b.addEventListener('click', () => {
         const a = b.dataset.a;
         if (a === 'resume') this.closeDialog();
+        else if (a === 'economy') this.showEconomy();
         else if (a === 'help') this.showHelp();
         else if (a === 'tut') {
           this.tutorial.toggle();
@@ -1113,13 +1202,16 @@ export class Game {
     this.opts.onFinished?.();
     const c = this.client;
     const won = c.winner === c.me;
+    const mission = this.opts.campaign;
     sound.play(won ? 'win' : 'lose');
-    const rows = c.players.map((p) => `<tr><td><span class="swatch" style="background:${playerColor(c, p.id)}"></span> ${p.name}</td><td>${p.prestige} Prestige</td><td>${p.defeated ? 'besiegt' : p.id === c.winner ? 'Sieger' : ''}</td></tr>`).join('');
+    const rows = c.players.map((p) => `<tr><td><span class="swatch" style="background:${playerColor(c, p.id)}"></span> ${p.name.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</td><td>${p.prestige} Prestige</td><td>${p.defeated ? 'besiegt' : p.id === c.winner ? 'Sieger' : ''}</td></tr>`).join('');
     const secs = Math.floor(c.tick / RULES.tickRate);
-    const el = this.openDialog(`<h2>${won ? 'Sieg!' : 'Niederlage'}</h2>
+    const el = this.openDialog(`<h2>${won ? mission?.final ? 'Chronik abgeschlossen!' : 'Sieg!' : 'Niederlage'}</h2>
       <p>${c.winReason}.</p><p class="note">Spieldauer ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} min</p>
       <table>${rows}</table>
+      ${mission ? `<div class="btns"><button class="btn primary" data-next>${won ? mission.final ? 'Zur Chronik' : 'Nächstes Kapitel' : 'Zum Kapitel'}</button></div>` : ''}
       <div class="btns"><button class="btn" data-a="watch">Karte ansehen</button><button class="btn primary" data-a="exit">Zum Hauptmenü</button></div>`, false);
+    if (mission) el.querySelector('[data-next]')!.addEventListener('click', mission.next);
     el.querySelector('[data-a=watch]')!.addEventListener('click', () => this.dialogEl.classList.add('hidden'));
     el.querySelector('[data-a=exit]')!.addEventListener('click', () => this.opts.onExit());
   }

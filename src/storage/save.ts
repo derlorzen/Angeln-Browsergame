@@ -16,7 +16,7 @@ export interface Settings {
   tutorialDone: boolean;
   renderer: 'auto' | 'canvas';
   artStyle: ArtStyle;
-  /** Version der Grafikauswahl: 2 = bewusst oder per Standard (Retro) gesetzt. Ältere Stände wurden einmalig auf Retro gestellt. */
+  /** Version der Grafikauswahl. Beim Laden wird auf ART_VERSION aktualisiert. */
   artVersion: number;
   faction: FactionId;
   map: MapId | 'zufall';
@@ -34,7 +34,7 @@ export function loadSettings(): Settings {
       ice: { ...DEFAULT_ICE, ...(s.ice ?? {}), mode: s.ice?.mode === 'none' ? 'none' : 'stun' },
       tutorialDone: !!s.tutorialDone,
       renderer: s.renderer === 'canvas' ? 'canvas' : 'auto',
-      // Frühere Versionen kannten nur „historisch“ und „Cartoon“; der neue Standard Retro gilt einmalig auch für sie.
+      // Versionen vor 3 erhalten den gemalten Standard.
       artStyle: s.artVersion === ART_VERSION ? parseArtStyle(s.artStyle) : DEFAULT_ART_STYLE,
       artVersion: ART_VERSION,
       faction: isFaction(s.faction) ? s.faction : 'angeln',
