@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { withSourceCommit } from './version.mjs';
 import { createRooms } from './rooms.mjs';
 
 const PORT = Number(process.env.PORT ?? 80);
@@ -22,7 +23,9 @@ async function file(path) {
   if (!st.isFile()) return null;
   const hit = cache.get(path);
   if (hit && hit.mtime === st.mtimeMs) return hit;
-  const raw = await readFile(path);
+  let raw = await readFile(path);
+  // Coolify liefert den Commit erst zur Laufzeit. Vor Kompression und Caching einsetzen.
+  if (path === join(DIST, 'index.html')) raw = withSourceCommit(raw, process.env.SOURCE_COMMIT);
   const gz = /\.(js|css|html|svg|json)$/.test(path) && raw.length > 1024 ? gzipSync(raw) : null;
   const entry = { raw, gz, mtime: st.mtimeMs };
   cache.set(path, entry);

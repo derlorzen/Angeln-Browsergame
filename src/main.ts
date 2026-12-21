@@ -11,8 +11,9 @@ declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
 const versionEl = document.getElementById('app-version');
 if (versionEl) {
-  versionEl.textContent = `Angeln v${__APP_VERSION__} · ${__APP_COMMIT__}`;
-  versionEl.title = `Angeln – Fürsten der Schlei · Version ${__APP_VERSION__} · Build ${__APP_COMMIT__}`;
+  const commit = versionEl.dataset.commit || __APP_COMMIT__;
+  versionEl.textContent = `Angeln v${__APP_VERSION__}` + (commit ? ` · ${commit}` : '');
+  versionEl.title = `Angeln – Fürsten der Schlei · Version ${__APP_VERSION__}` + (commit ? ` · Build ${commit}` : '');
 }
 
 installSkin(); // Holz- und Pergamenttexturen der Oberfläche

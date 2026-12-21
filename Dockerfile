@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG SOURCE_COMMIT
 RUN npm run build
 
 FROM node:22-alpine

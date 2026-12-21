@@ -18,9 +18,10 @@ function rooms(): Plugin {
 
 // Eine Quelle für die Versionsnummer (package.json), Git-SHA identifiziert jeden ausgelieferten Build.
 const appVersion: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
-let commit = process.env.GITHUB_SHA?.slice(0, 8) || 'local';
-if (commit === 'local') {
-  try { commit = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { encoding: 'utf8' }).trim(); }
+let commit = [process.env.SOURCE_COMMIT, process.env.GITHUB_SHA]
+  .find(sha => sha && /^[a-f0-9]{7,64}$/i.test(sha))?.slice(0, 8) ?? '';
+if (!commit) {
+  try { commit = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
   catch { /* Ohne Git bleibt der Build als lokal gekennzeichnet. */ }
 }
 
