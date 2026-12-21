@@ -25,3 +25,15 @@ describe('Versionskennzeichnung', () => {
     expect(read('src/ui/menu.ts')).not.toContain('Version 0.5');
   });
 });
+
+describe('Versionsanzeige im Container', () => {
+  it('übernimmt die kurze Git-Kennung erst beim Serverstart und ignoriert ungültige Werte', async () => {
+    const { withSourceCommit } = await import('../server/version.mjs');
+    const template = Buffer.from(read('index.html'));
+    const output = withSourceCommit(template, '695a0bebb7efb892cc3f05546635efc9fd92b52b');
+    expect(output.toString()).toContain('id="app-version" data-commit="695a0beb"');
+    for (const invalid of [undefined, '', 'HEAD', 'main', '12345678" onclick="alert(1)']) {
+      expect(withSourceCommit(template, invalid)).toBe(template);
+    }
+  });
+});

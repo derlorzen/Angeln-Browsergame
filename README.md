@@ -30,6 +30,14 @@ direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie
   Markt und zum Lehrmeister. Die Lautstärke lässt sich in den Einstellungen regeln. Die Taste **M** schaltet den Ton um.
 - Grafikstil und Audioeinstellungen bleiben lokal gespeichert. Das Spiel liefert Bilder, Schriften und Ton selbst aus.
 
+## Version 0.10.1 · Versionsanzeige
+
+Der Footer zeigt die Spielversion aus dem gebauten Paket und bei Verfügbarkeit die Git-Kennung.
+Der Node-Server übernimmt dafür auch `SOURCE_COMMIT` beim Start des Containers.
+Für die Live-Prüfung die Kennung auf [angeln.lorzen.de](https://angeln.lorzen.de/) mit dem letzten
+Commit auf `main` abgleichen. Der GitHub-Workflow testet und synchronisiert die Branches.
+Die Veröffentlichung selbst läuft über das Coolify-Projekt „Angeln Browsergame“ auf `main`.
+
 ## Version 0.10.0 · Modern
 
 Unter **Einstellungen → Grafikstil → Modern** lässt sich die vierte Variante vor dem Spiel auswählen.
