@@ -135,7 +135,6 @@ export class Hud {
     return `<h4>Zeitalter</h4>${rows}${how}<div class="row2 note">Gegner: ${enemies}</div>`;
   }
 
-  private lastGoalTick = -1;
   updateTop(): void {
     const c = this.game.client;
     const me = c.mePlayer;
@@ -162,8 +161,7 @@ export class Hud {
     const pop = this.resEls.get('pop')!;
     pop.querySelector('b')!.textContent = `${me.pop ?? 0}/${me.popCap ?? 0}`;
     pop.classList.toggle('low', (me.pop ?? 0) >= (me.popCap ?? 0));
-    if (this.game.opts.campaign && this.lastGoalTick !== c.tick) {
-      this.lastGoalTick = c.tick;
+    if (this.game.opts.campaign) {
       const goals = this.game.opts.campaign.goals();
       this.top.querySelector('[data-act=economy] b')!.textContent = goals.filter(g => g.value >= g.target).length + '/' + goals.length;
     }

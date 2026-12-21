@@ -105,7 +105,9 @@ export class Game {
     if (!this.touchUI) this.renderer.cam.z = Math.min(1.45, Math.max(1, this.renderer.vw / 1080));
     this.centerHome();
     driver.onNotice = (text, fatal) => this.notice(text, fatal);
-    driver.onAfterTick = () => undefined;
+    // Zahlen beim Eintreffen des Zustands aktualisieren, unabhängig von der Zeichenfrequenz.
+    this.hud.updateTop();
+    driver.onAfterTick = () => this.hud.updateTop();
     this.bindInput();
     driver.start();
     this.raf = requestAnimationFrame((t) => this.loop(t));
@@ -371,7 +373,6 @@ export class Game {
       this.minimap.draw(this.renderer);
       this.minimapDrawn = true;
     }
-    this.hud.updateTop();
     if (this.driver.kind !== 'local' && !this.dialogEl.classList.contains('hidden')) {
       const list = this.dialogEl.querySelector<HTMLElement>('[data-ledger]');
       if (list && Number(list.dataset.tick ?? -1) !== Math.floor(this.client.tick / 10)) {
