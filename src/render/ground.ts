@@ -5,7 +5,7 @@
 import type { GameMap } from '../sim/map';
 import { T, isWater } from '../sim/map';
 import { S, TH, TW, canvas, shade, type Ctx } from './draw';
-import { tagArtCanvas } from './artstyles';
+import { getArtStyle, tagArtCanvas } from './artstyles';
 
 // ------------------------------------------------------------------ Geländearten für die Überblendung
 /** Reihenfolge = Vorrang: Höhere Arten überlappen die Ränder niedrigerer (Gras franst über Sand, Sand über Wasser …). */
@@ -96,6 +96,20 @@ function groundColor(kind: number, variant: number, u: number, v: number): RGB {
   const n1 = fbm(u * P, v * P, sd, 3, P);
   const n2 = vnoise(u * 32, v * 32, sd + 5, 32);
   const n3 = vnoise(u * 16, v * 16, sd + 9, 16);
+  if (getArtStyle() === 'modern') {
+    if (kind === GK.GRASS) {
+      const pasture = mix(hexRGB('#669d5b'), hexRGB('#afce6a'), n1);
+      return mul(pasture, .97 + .052 * n2 + .038 * n3);
+    }
+    if (kind === GK.SAND) return mul(mix(hexRGB('#d9b06d'), hexRGB('#ffebb9'), n1), .96 + n2 * .09);
+    if (kind === GK.WATER || kind === GK.SHALLOW) {
+      const shoal = kind === GK.SHALLOW;
+      const base = shoal ? mix(hexRGB('#33b1a3'), hexRGB('#97efcf'), n1) : mix(hexRGB('#147e98'), hexRGB('#46c4cc'), n1);
+      const wave = vnoise((u + v) * 8, (u - v) * 2, sd + 3, 8);
+      const gleam = 1 - Math.abs(wave * 2 - 1);
+      return mix(base, hexRGB('#d3fff2'), sstep(.83, 1, gleam) * (shoal ? .37 : .15));
+    }
+  }
   switch (kind) {
     case GK.GRASS: {
       let c = mix(hexRGB('#598944'), hexRGB('#a6b75f'), n1);
@@ -168,7 +182,9 @@ function paintGround(kind: number, variant: number): HTMLCanvasElement {
   g.save();
   clipDiamond(g);
   if (kind === GK.GRASS) {
-    for (let k = 0; k < 110; k++) {
+    const modern = getArtStyle() === 'modern';
+    if (modern) g.globalAlpha = .5;
+    for (let k = 0; k < (modern ? 58 : 110); k++) {
       const x = r() * W, y = r() * H;
       g.strokeStyle = r() < 0.5 ? 'rgba(52,84,30,0.55)' : 'rgba(170,200,110,0.5)';
       g.lineWidth = 1;
@@ -597,6 +613,10 @@ export function tileTint(map: GameMap, kind: number, x: number, y: number, depth
     const k = kind === GK.SHALLOW ? 0.15 : t;
     // tiefer = dunkler und blauer
     return rgbInt(1 - k * 0.58 - n * 0.05, 1 - k * 0.42 - n * 0.04, 1 - k * 0.26);
+  }
+  if (getArtStyle() === 'modern' && kind === GK.GRASS) {
+    const sun = .77 + n * .26;
+    return rgbInt(sun * (.72 + .48 * m), sun, sun * (1.13 - .32 * m));
   }
   const b = 0.8 + n * 0.2;
   // warm (gelblich, trockene Weiden) gegen kühl (sattgrüne Senken); dazu einzelne strohgelbe Flecken

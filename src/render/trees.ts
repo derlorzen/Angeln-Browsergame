@@ -4,11 +4,12 @@
 import type { GameMap } from '../sim/map';
 import { T, isWater } from '../sim/map';
 import { S, canvas, shade, type Ctx } from './draw';
-import { tagArtCanvas } from './artstyles';
+import { getArtStyle, tagArtCanvas } from './artstyles';
 import { fbm, hash3 } from './noise';
 import type { Sprite } from './sprites';
 
-export const TREE_SPECIES = ['buche', 'eiche', 'birke', 'kiefer', 'fichte', 'weide', 'obst', 'erle'] as const;
+import { modernTree, TREE_SPECIES } from './modern';
+export { TREE_SPECIES };
 export type TreeSpecies = (typeof TREE_SPECIES)[number];
 export const TREE_FORMS = 3;
 
@@ -267,15 +268,20 @@ function makeTree(sp: TreeSpecies, form: number): Sprite {
   return { c: tagArtCanvas(c, 'foliage'), ax: bx / S, ay: by / S };
 }
 
+let modernCache: Sprite[] | null = null;
 let cache: Sprite[] | null = null;
 /** Alle Baumbilder, Reihenfolge: Art * TREE_FORMS + Form. */
 export function makeTreeSet(): Sprite[] {
+  if (getArtStyle() === 'modern') {
+    return modernCache ??= TREE_SPECIES.flatMap(sp => Array.from({ length: TREE_FORMS }, (_, f) =>
+      modernTree(sp, f) ?? makeTree(sp, f)));
+  }
   if (!cache) cache = TREE_SPECIES.flatMap((sp) => Array.from({ length: TREE_FORMS }, (_, f) => makeTree(sp, f)));
   return cache;
 }
 /** Neu erzeugen (z. B. nach einem Wechsel des Grafikstils, der die Zeichnung beeinflusst). */
 export function resetTreeSet(): void {
-  cache = null;
+  cache = modernCache = null;
 }
 
 /** Baumart für eine Kachel: Ufer → Kopfweide/Erle, Heide/Moor → Birke/Kiefer, sonst Bestände aus Buche/Eiche mit Nadelinseln. */

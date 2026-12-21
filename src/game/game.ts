@@ -8,7 +8,7 @@ import { BUILDINGS, LEVEL_ROMAN, RULES, UNITS, UPGRADES, type BuildingType } fro
 import { FACTION_DEFS } from '../data/factions';
 import { createRenderer, freshCanvas, type RendererPref } from '../render/factory';
 import { CanvasRenderer, Minimap, playerColor, type Placement } from '../render/renderer';
-import { ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle, type ArtStyle } from '../render/artstyles';
+import { parseArtStyle, ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle, type ArtStyle } from '../render/artstyles';
 import { loadSettings, saveSettings } from '../storage/save';
 import type { BaseRenderer } from '../render/view';
 import { checkPlacement } from '../sim/rules';
@@ -93,6 +93,7 @@ export class Game {
   private constructor(readonly driver: Driver, readonly opts: GameOptions, renderer: BaseRenderer) {
     this.client = driver.client;
     this.renderer = renderer;
+    document.getElementById('screen-game')!.dataset.style = getArtStyle();
     this.canvas = renderer.canvas;
     this.coast = new Coast(this.canvas);
     document.addEventListener('visibilitychange', this.silenceHidden);
@@ -1061,6 +1062,7 @@ export class Game {
     setArtStyle(next);
     try {
       this.renderer = await createRenderer(this.canvas, this.client, rendererPref);
+      this.canvas = this.renderer.canvas;
       const s = loadSettings();
       s.artStyle = next;
       saveSettings(s);
@@ -1072,6 +1074,7 @@ export class Game {
       this.renderer = new CanvasRenderer(this.canvas, this.client);
       this.hud.message('Grafikwechsel fehlgeschlagen: ' + String(e), 'err');
     } finally {
+      document.getElementById('screen-game')!.dataset.style = getArtStyle();
       this.renderer.cam = camera;
       this.resize();
       this.bindInput();
@@ -1137,7 +1140,7 @@ export class Game {
     const artSelect = el.querySelector<HTMLSelectElement>('[data-f=artStyle]')!;
     artSelect.addEventListener('change', () => {
       artSelect.disabled = true;
-      const style: ArtStyle = artSelect.value === 'cartoon' ? 'cartoon' : artSelect.value === 'retro' ? 'retro' : 'realistic';
+      const style: ArtStyle = parseArtStyle(artSelect.value);
       void this.changeArtStyle(style).finally(() => {
         if (artSelect.isConnected) {
           artSelect.disabled = false;

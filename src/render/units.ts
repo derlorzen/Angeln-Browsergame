@@ -3,6 +3,7 @@
 import type { UnitType } from '../data/defs';
 import type { FactionId } from '../data/factions';
 import { canvas, shade, type Ctx } from './draw';
+import { modernFrames } from './modern';
 import { getArtStyle, tagArtCanvas } from './artstyles';
 import type { Sprite } from './sprites';
 
@@ -1084,8 +1085,8 @@ export function unitSprites(type: UnitType, color: string, fac: FactionId = 'ang
   const k = `${getArtStyle()}|${type}|${color}|${fac}|${look}`;
   let arr = cache.get(k);
   if (!arr) {
-    arr = [];
-    for (let f = 0; f < UNIT_FRAMES; f++) arr.push(renderFrame(type, color, f, fac, look));
+    if (getArtStyle() === 'modern') arr = modernFrames(type, color, look);
+    arr ??= Array.from({ length: UNIT_FRAMES }, (_, f) => renderFrame(type, color, f, fac, look));
     cache.set(k, arr);
   }
   return arr;

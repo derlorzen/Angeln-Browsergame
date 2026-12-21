@@ -9,7 +9,8 @@ import { PeerLink } from '../net/peer';
 import { PROTOCOL_VERSION, parseGuestMsg, parseHostMsg, seated, type HostMsg, type LobbyPlayer, type LobbyState } from '../net/protocol';
 import { Room, RoomError, cleanCode, formatCode } from '../net/rooms';
 import { SignalError } from '../net/signal';
-import { ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle } from '../render/artstyles';
+import { prepareModern } from '../render/modern';
+import { ART_STYLES, parseArtStyle, ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle } from '../render/artstyles';
 import { PLAYER_COLORS, PLAYER_COLOR_NAMES, portrait } from '../render/sprites';
 import { FACTIONS, FACTION_DEFS, type FactionId } from '../data/factions';
 import { MAP_IDS, MAP_INFO, REAL_MAP_IDS, generateMap, type MapId } from '../sim/map';
@@ -156,7 +157,15 @@ export class Menu {
   factionInfo(fac: FactionId, color: number): string {
     const d = FACTION_DEFS[fac];
     const col = PLAYER_COLORS[color % PLAYER_COLORS.length];
-    return `<div class="faction-card"><img src="${portrait('b', 'dorfzentrum', col, fac)}" alt=""><img src="${portrait('u', d.unique, col, fac)}" alt="">
+    const pictures = () => `<img src="${portrait('b', 'dorfzentrum', col, fac)}" alt=""><img src="${portrait('u', d.unique, col, fac)}" alt="">`;
+    const modern = getArtStyle() === 'modern';
+    // Erst nach dem Dekodieren porträtieren, damit die Lobby keine Platzhalter im Sprite-Cache hinterlegt.
+    const key = fac + '-' + color;
+    if (modern) void prepareModern(['hall', d.unique]).then(() => {
+      if (getArtStyle() !== 'modern') return;
+      this.root.querySelectorAll(`[data-portraits="${key}"]`).forEach(el => { el.outerHTML = pictures(); });
+    });
+    return `<div class="faction-card">${modern ? `<span data-portraits="${key}"></span>` : pictures()}
       <div><b>${d.name}</b> <i>${esc(d.motto)}</i><br><span class="note">${esc(d.desc)}</span>
       <ul>${d.bonuses.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div></div>`;
   }
@@ -406,12 +415,12 @@ export class Menu {
   private artPreview(): string {
     const original = getArtStyle();
     try {
-      return (['retro', 'realistic', 'cartoon'] as const).map((style) => {
+      return ART_STYLES.map((style) => {
         setArtStyle(style);
         const building = portrait('b', 'wohnhaus', PLAYER_COLORS[0], 'angeln');
         const worker = portrait('u', 'arbeiter', PLAYER_COLORS[0], 'angeln');
         const name = ART_STYLE_NAMES[style].split(' · ')[0];
-        const hint = style === 'retro' ? 'Pixelraster, Konturen & klassische RTS-Palette' : style === 'realistic' ? 'Feine Materialien & natürliche Proportionen' : 'Runde Formen & klare Farbakzente';
+        const hint = { retro: 'Pixel & Konturen', realistic: 'Feine Pinselstriche', cartoon: 'Klare Farbflächen', modern: '3D-Miniaturen' }[style];
         return '<button class="art-preview" type="button" data-art="' + style + '" aria-pressed="' +
           (this.settings.artStyle === style) + '"><span class="art-images"><img src="' + building + '" alt="Wohnhaus ' +
           name + '"><img src="' + worker + '" alt="Dorfbewohner ' + name + '"></span><strong>' +
@@ -424,12 +433,11 @@ export class Menu {
 
   private settingsScreen(): void {
     const ice = this.settings.ice;
-    const previews = this.artPreview();
     const box = this.show(`<h2>Einstellungen &amp; Netzwerk</h2>
       <div class="row"><label>Spielername</label><input type="text" data-f="name" maxlength="20" value="${esc(this.settings.name)}"></div>
       <div class="row"><label for="volume">Lautstärke</label><input id="volume" type="range" min="0" max="100" value="${Math.round(sound.volume * 100)}"><output for="volume">${Math.round(sound.volume * 100)} %</output></div>
       <div class="row"><label>Grafikstil</label><select data-f="artStyle">${artStyleOptions(this.settings.artStyle)}</select></div>
-      <div class="art-preview-grid" aria-label="Grafikvorschau">${previews}</div>
+      <div class="art-preview-grid" aria-label="Grafikvorschau" aria-busy="true">Vorschau wird geladen …</div>
       <p class="note">Die Vorschau zeigt dieselben Einheiten und Gebäude mit unterschiedlichen Materialien und Formen. Die Spielregeln bleiben gleich.</p>
       <div class="row"><label>Grafiktechnik</label><select data-f="renderer"><option value="auto" ${this.settings.renderer === 'auto' ? 'selected' : ''}>WebGL (PixiJS) – empfohlen</option><option value="canvas" ${this.settings.renderer === 'canvas' ? 'selected' : ''}>Canvas 2D (Rückfall für alte Grafiktreiber)</option></select></div>
       <div class="row"><label>Geländehinweise</label><label style="min-width:0"><input type="checkbox" data-f="hints" ${this.settings.hints ? 'checked' : ''}> kurzer Text beim Verweilen mit der Maus</label></div>
@@ -447,10 +455,17 @@ export class Menu {
     const artSelect = box.querySelector<HTMLSelectElement>('[data-f=artStyle]')!;
     const refreshArt = () => box.querySelectorAll<HTMLButtonElement>('[data-art]').forEach((btn) =>
       btn.setAttribute('aria-pressed', String(btn.dataset.art === artSelect.value)));
-    box.querySelectorAll<HTMLButtonElement>('[data-art]').forEach((btn) => btn.addEventListener('click', () => {
-      artSelect.value = btn.dataset.art!;
+    const previews = box.querySelector<HTMLElement>('.art-preview-grid')!;
+    void prepareModern(['home0', 'arbeiter']).then(() => {
+      if (!previews.isConnected) return;
+      previews.innerHTML = this.artPreview();
+      previews.setAttribute('aria-busy', 'false');
+      previews.querySelectorAll<HTMLButtonElement>('[data-art]').forEach(btn => btn.addEventListener('click', () => {
+        artSelect.value = btn.dataset.art!;
+        refreshArt();
+      }));
       refreshArt();
-    }));
+    });
     artSelect.addEventListener('change', refreshArt);
     const v = (k: string) => box.querySelector<HTMLInputElement>(`[data-f="${k}"]`)!.value.trim();
     this.bind(box, {
@@ -475,7 +490,7 @@ export class Menu {
         this.settings.name = v('name').slice(0, 20) || 'Spieler';
         this.settings.renderer = box.querySelector<HTMLSelectElement>('[data-f=renderer]')!.value === 'canvas' ? 'canvas' : 'auto';
         const artValue = box.querySelector<HTMLSelectElement>('[data-f=artStyle]')!.value;
-        this.settings.artStyle = artValue === 'cartoon' ? 'cartoon' : artValue === 'retro' ? 'retro' : 'realistic';
+        this.settings.artStyle = parseArtStyle(artValue);
         this.settings.hints = box.querySelector<HTMLInputElement>('[data-f=hints]')!.checked;
         this.settings.ice = { mode, stunUrl: stun, turnUrl: turn, turnUser: v('tu'), turnPass: v('tp') };
         saveSettings(this.settings);
