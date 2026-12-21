@@ -1,7 +1,9 @@
 import { RULES } from '../data/defs';
 import type { ClientState, CBuilding } from '../game/client';
 import { isWater, terrainWalkable, T } from '../sim/map';
-import type { BaseRenderer } from './view';
+import { playerColor, type BaseRenderer } from './view';
+import { getArtStyle } from './artstyles';
+import { buildingSprite, buildingVariant } from './sprites';
 import { townProp } from './town';
 
 interface Journey {
@@ -62,6 +64,37 @@ export function tradePath(c: ClientState, origin: CBuilding, ship: boolean): num
 export class Routes {
   journeys: Journey[] = [];
   private scanned = -1;
+  private vehicle?: CanvasRenderingContext2D;
+
+  // Die Handelswege liegen auf einer eigenen Ebene über der Karte. Den
+  // Transport separat maskieren, damit weder Dach noch Turm durchscheinen.
+  private transportLayer(): CanvasRenderingContext2D {
+    if (!this.vehicle) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 96;
+      this.vehicle = canvas.getContext('2d')!;
+    }
+    const ctx = this.vehicle;
+    ctx.setTransform(2, 0, 0, 2, 64, 80);
+    ctx.clearRect(-32, -40, 64, 48);
+    return ctx;
+  }
+
+  private occlude(ctx: CanvasRenderingContext2D, c: ClientState, r: BaseRenderer, x: number, y: number) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    for (const b of c.buildings.values()) {
+      if (!b.b || b.ghost) continue;
+      const [sx, sy] = r.toScreen(b.x, b.y);
+      const dx = (sx - x) / r.cam.z, dy = (sy - y) / r.cam.z;
+      // Größen in logischen Pixeln, Tiefe wie bei der Objektsortierung.
+      if (Math.abs(dx) > 144 || dy > 116 || dy + 16 * c.bdl(b).w <= 0) continue;
+      const spr = buildingSprite(b.t, playerColor(c, b.o), c.arch(b.o), c.age(b.o), buildingVariant(b.t, b.x, b.y));
+      ctx.drawImage(spr.c, dx - spr.ax, dy - spr.ay, spr.c.width / 2, spr.c.height / 2);
+    }
+    ctx.restore();
+  }
 
   dispatch(c: ClientState, b: CBuilding, ship = false) {
     if (this.journeys.length >= 16 || b.o !== c.me || !b.b ||
@@ -97,25 +130,36 @@ export class Routes {
       }
       const [x, y] = at(a), [ex, ey] = at(b);
       if (x < -65 || x > r.vw + 65 || y < 0 || y > r.vh + 60) return true;
-      g.save();
-      g.translate(x + (ex - x) * (p - n), y + (ey - y) * (p - n));
-      g.scale(Math.sign(ex - x) * r.cam.z, r.cam.z);
-      g.fillStyle = '#17262666';
-      g.beginPath();
-      g.ellipse(0, 0, 17, 5, 0, 0, 2 * Math.PI);
-      g.fill();
-      if (ship) drawBoat(g, time);
-      else {
-        g.translate(0, Math.sin(p * 14) * .55);
-        townProp(g, 'cart', 0, 2, 20);
-        g.fillStyle = '#dca459';
-        g.strokeStyle = '#54371e';
-        g.fillRect(-7, -18, 12, 8);
-        g.strokeRect(-7, -18, 12, 8);
-        g.fillStyle = '#754c27';
-        g.fillRect(-2, -18, 2, 8);
+      const px = x + (ex - x) * (p - n), py = y + (ey - y) * (p - n);
+      const ctx = getArtStyle() === 'modern' ? this.transportLayer() : g;
+      ctx.save();
+      if (ctx === g) {
+        ctx.translate(px, py);
+        ctx.scale(r.cam.z, r.cam.z);
       }
-      g.restore();
+      ctx.scale(Math.sign(ex - x), 1);
+      ctx.fillStyle = '#17262666';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17, 5, 0, 0, 2 * Math.PI);
+      ctx.fill();
+      if (ship) drawBoat(ctx, time);
+      else {
+        ctx.translate(0, Math.sin(p * 14) * .55);
+        townProp(ctx, 'cart', 0, 2, 20);
+        ctx.fillStyle = '#dca459';
+        ctx.strokeStyle = '#54371e';
+        ctx.fillRect(-7, -18, 12, 8);
+        ctx.strokeRect(-7, -18, 12, 8);
+        ctx.fillStyle = '#754c27';
+        ctx.fillRect(-2, -18, 2, 8);
+      }
+      ctx.restore();
+
+      if (ctx !== g) {
+        this.occlude(ctx, c, r, px, py);
+        const z = r.cam.z;
+        g.drawImage(ctx.canvas, px - 32 * z, py - 40 * z, 64 * z, 48 * z);
+      }
       return true;
     });
   }

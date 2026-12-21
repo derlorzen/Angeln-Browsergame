@@ -56,6 +56,35 @@ try {
       const data = ctx.getImageData(25, 7, 14, 17).data;
       return data.some((r, i) => i % 4 === 0 && data[i + 1] > 120 && data[i + 2] > 110 && r < 130);
     }));
+    // Identisches Boot einmal hinter dem Turm und einmal vor dem Dorfzentrum.
+    // Die Testszene bekommt eigene Belegungsdaten und verändert die Partie nicht.
+    const [behind, front] = await page.evaluate(() => {
+      const game = window.__game;
+      const c = Object.create(game.client);
+      const hall = [...c.buildings.values()].find(b => b.t === 'dorfzentrum' && b.o === c.me);
+      c.buildings = new Map([[hall.i, hall]]);
+      c.vis = new Uint8Array(c.vis.length).fill(1);
+      c.occ = new Int32Array(c.vis.length);
+      c.trees = new Uint8Array(c.vis.length);
+      const routes = Object.create(game.coast.routes);
+      routes.scanned = Math.floor(c.tick / 40);
+      const canvas = document.createElement('canvas');
+      const r = game.renderer;
+      canvas.width = r.vw;
+      canvas.height = r.vh;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      return [-1, 3].map(offset => {
+        const tile = (hall.y + offset) * c.map.w + hall.x + offset;
+        routes.journeys = [{ origin: hall.i, tiles: [tile, tile + 1], start: 0, ship: true }];
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        routes.draw(ctx, c, r, 0, new Set());
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let count = 0;
+        for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 128) count++;
+        return count;
+      });
+    });
+    assert.ok(front > 100 && behind < front / 2, 'Das Dorfzentrum verdeckt das Boot auf der Rückseite');
     await page.keyboard.press('Escape');
     const state = () => page.evaluate(() => {
       const g = window.__game;
