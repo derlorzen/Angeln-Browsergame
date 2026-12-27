@@ -97,5 +97,11 @@ Startplätze.
   Schichten, je Kachel zwischengespeichert und bei Feldänderungen samt Nachbarn verworfen.
 - **Abwechslung:** Wohnhäuser in drei Fassungen (Garten, Läden, Schornstein, Regentonne/Holzstapel, je Lage fest),
   Arbeiter in drei Aussehen (je Einheit fest), Baumarten nach Standort.
+- **Stil Modern:** `tools/render_modern.py` (Blender 4.3, Cycles) rendert Gebäude, Bäume, Figuren sowie Böden und
+  Wege orthografisch aus der Spielperspektive (1 Welteinheit = 1 Kachel = 128 × 64 px). Bodenkacheln bestehen aus
+  periodischer Geometrie auf einem 3 × 3-Feld (Rauschen mit ganzzahliger Periode), sodass die auf die Raute
+  beschnittenen Bilder nahtlos kacheln. `modern.ts` lädt die Bilder; `ground.ts` nimmt sie im Stil Modern statt der
+  gemalten Böden und Wege und baut daraus wie gewohnt Übergangsmasken. Fehlt ein Bild, wird gemalt.
+  Dieselben Modelle liegen als glTF in `public/models/` für eine spätere 3D-Darstellung.
 - **Oberfläche:** `ui/skin.ts` erzeugt Holz- und Pergamenttexturen als Daten-URLs und setzt sie als CSS-Variablen
   (`--tex-wood`, `--tex-wood-dark`, `--tex-parch`); ohne Canvas bleibt die Oberfläche einfarbig bedienbar.

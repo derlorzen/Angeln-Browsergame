@@ -14,9 +14,16 @@ export function modelName(type: BuildingType, age = 1, variant = 0): string {
   return name === 'home' ? name + variant : name;
 }
 
+/** Bodenkacheln aus Blender in der Reihenfolge der Bodenarten (GK in ground.ts), je vier Varianten. */
+export const GROUND_KINDS = ['water', 'shallow', 'watt', 'sand', 'moor', 'clay', 'field', 'heath', 'grass'] as const;
+const GROUND_ASSETS = [
+  ...GROUND_KINDS.flatMap(k => [0, 1, 2, 3].map(v => `ground/${k}-${v}`)),
+  ...Array.from({ length: 16 }, (_, m) => `ground/road-${m}`),
+];
+
 export const MODERN_ASSETS = [
   ...BUILDING_TYPES.map(t => modelName(t)), 'home1', 'home2',
-  ...upgrades.flatMap(name => [name + '3', name + '4']), ...TREE_SPECIES, ...UNIT_TYPES,
+  ...upgrades.flatMap(name => [name + '3', name + '4']), ...TREE_SPECIES, ...UNIT_TYPES, ...GROUND_ASSETS,
 ];
 const images = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<void>>();
@@ -158,4 +165,14 @@ export function modernFrames(type: UnitType, color: string, look: number): Sprit
     g.drawImage(atlas, (i % 3) * 160, Math.floor(i / 3) * 184, 160, 184, 0, 0, 160, 184);
     return { c: g.canvas, ax: 20, ay: 40, res: 4 };
   });
+}
+
+/** Gerenderte Bodenkachel (128 × 64, Rechteck um die Raute) oder undefined, falls nicht geladen. */
+export function modernGround(kind: number, variant: number): HTMLImageElement | undefined {
+  return images.get(`ground/${GROUND_KINDS[kind]}-${variant}`);
+}
+
+/** Gerenderter Weg für eine Nachbarschaftsmaske (1 = +x, 2 = −x, 4 = +y, 8 = −y). */
+export function modernRoad(mask: number): HTMLImageElement | undefined {
+  return images.get(`ground/road-${mask}`);
 }

@@ -1,6 +1,13 @@
 """Generate the optional orthographic sprite pack with Blender 4.3.
 From the repository root: blender -b -t 6 -P tools/render_modern.py
-Pass -- followed by individual sprite names to rebuild a subset.
+Pass -- followed by individual sprite names to rebuild a subset
+('ground' renders the terrain tiles).
+
+Besides the WebP sprites (public/modern) every model is exported as glTF
+binary (public/models/<name>.glb) for a later real-time 3D renderer.
+Characters contain their nine animation poses as objects f0..f8.
+Environment: MODERN_RENDER=0 exports models without rendering,
+MODERN_GLB=0 renders without exporting models.
 """
 import bpy
 import bmesh
@@ -27,6 +34,10 @@ scene.world = bpy.data.worlds.new('Baltic sky')
 scene.world.color = (.63, .78, 1.05)
 out = os.path.abspath('public/modern')
 os.makedirs(out, exist_ok=True)
+models_out = os.path.abspath('public/models')
+os.makedirs(models_out, exist_ok=True)
+RENDER = os.environ.get('MODERN_RENDER', '1') != '0'
+GLB = os.environ.get('MODERN_GLB', '1') != '0'
 wanted = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 bpy.ops.object.camera_add()
 camera = scene.camera = bpy.context.object
@@ -89,7 +100,8 @@ def ball(x,y,z,rx,ry,rz,col,jitter=.06,n=8):
             polys.extend([(a,a+n,b),(b,a+n,b+n)] if j%2==0 else [(a,a+n,b+n),(a,b+n,b)])
     mesh(points,polys,col)
 
-def save(name,w,h,foot,scale=90.5097,bevel=.012):
+def build_object(name,bevel=.012):
+    """Turns the collected faces into one object with a material per colour."""
     model = bpy.data.meshes.new(name)
     model.from_pydata(verts,[],faces)
     keys = list(dict.fromkeys(colors))
@@ -109,17 +121,43 @@ def save(name,w,h,foot,scale=90.5097,bevel=.012):
         edge.width = bevel
         edge.segments = 2
         edge.limit_method = 'ANGLE'
+    verts.clear()
+    faces.clear()
+    colors.clear()
+    return obj
+
+def remove_object(obj):
+    model = obj.data
+    bpy.data.objects.remove(obj,do_unlink=True)
+    bpy.data.meshes.remove(model)
+
+def export_glb(name,objs):
+    """Writes the objects as one glTF binary; materials keep their hex names
+    (ff00bc marks the player colour)."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.export_scene.gltf(filepath=os.path.join(models_out,name+'.glb'), export_format='GLB',
+        use_selection=True, export_apply=False, export_yup=True, export_texcoords=False,
+        export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
+        export_normals=True, export_cameras=False, export_lights=False, export_animations=False)
+
+def save(name,w,h,foot,scale=90.5097,bevel=.012):
+    obj = build_object(name,bevel)
+    if GLB:
+        export_glb(name,[obj])
+    if RENDER:
+        render_view(name,w,h,foot,scale)
+    remove_object(obj)
+
+def render_view(name,w,h,foot,scale=90.5097):
     scene.render.resolution_x = w
     scene.render.resolution_y = h
     camera.data.ortho_scale = max(w,h)/scale
     camera.location = direction*16 + Vector((0,0,(foot-h/2)/scale/cos(pi/6)))
     scene.render.filepath = os.path.join(out,name+'.webp')
     bpy.ops.render.render(write_still=True)
-    bpy.data.objects.remove(obj,do_unlink=True)
-    bpy.data.meshes.remove(model)
-    verts.clear()
-    faces.clear()
-    colors.clear()
 
 wood, oak, trim, dark = '78422b','b07542','ffe3ad','412629'
 wall, glass, tile, slate = 'f7d598','234357','c54120','335061'
@@ -637,6 +675,17 @@ musketier fuesilier kanone infanterist panzer exosoldat drohne""".split()
 for k,name in enumerate(actors):
     if wanted and name not in wanted:
         continue
+    if GLB:
+        poses = []
+        for i in range(9):
+            rng.seed(101+k)
+            actor(name,i)
+            poses.append(build_object(name+'_f'+str(i),0))
+        export_glb(name,poses)
+        for o in poses:
+            remove_object(o)
+    if not RENDER:
+        continue
     for i in range(9):
         rng.seed(101+k)
         start = len(verts)
@@ -644,7 +693,9 @@ for k,name in enumerate(actors):
         offset = camera.rotation_euler.to_quaternion() @ Vector(((i%3-1)*160/60,(1-i//3)*184/60,0))
         for j in range(start,len(verts)):
             verts[j]=Vector(verts[j])+offset
-    save(name,480,552,344,scale=60,bevel=0)
+    sheet = build_object(name,0)  # Bilderbogen nur rendern; das Modell ist oben exportiert
+    render_view(name,480,552,344,scale=60)
+    remove_object(sheet)
 
 # Replacements when an existing settlement reaches industry and the future.
 def upgrade(name,age):
@@ -707,3 +758,315 @@ for age in (3,4):
         if not wanted or name+str(age) in wanted:
             rng.seed(700+i)
             upgrade(name,age)
+
+# ---------------------------------------------------------------- terrain tiles
+# One tile is one world unit: the default scale (90.5097 px per unit) turns the
+# square into the 128 x 64 diamond of the game. Everything inside a tile is
+# periodic with period 1 and is laid out on a 3 x 3 patch, so blades and stones
+# from neighbouring tiles overlap the edges exactly as they would on the map.
+# The game clips the rendered rectangle to the diamond.
+ground_out = os.path.join(out, 'ground')
+os.makedirs(ground_out, exist_ok=True)
+GROUND_KINDS = ['water', 'shallow', 'watt', 'sand', 'moor', 'clay', 'field', 'heath', 'grass']
+
+def lattice(ix, iy, period, seed):
+    h = (ix % period) * 374761393 + (iy % period) * 668265263 + seed * 2147483647
+    h = (h ^ (h >> 13)) * 1274126177
+    return ((h ^ (h >> 16)) & 0xffff) / 0xffff
+
+def pnoise(u, v, period, seed):
+    """Value noise with an integer period on the unit square (tileable)."""
+    x, y = u * period, v * period
+    ix, iy = math.floor(x), math.floor(y)
+    fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    a, b = lattice(ix, iy, period, seed), lattice(ix + 1, iy, period, seed)
+    c, d = lattice(ix, iy + 1, period, seed), lattice(ix + 1, iy + 1, period, seed)
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy
+
+def pvoronoi(u, v, cells, seed):
+    """Distance to the nearest and second nearest jittered cell point (tileable)."""
+    x, y = u * cells, v * cells
+    ix, iy = math.floor(x), math.floor(y)
+    d1 = d2 = 9
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            cx, cy = ix + ox, iy + oy
+            px = cx + .15 + .7 * lattice(cx, cy, cells, seed)
+            py = cy + .15 + .7 * lattice(cx, cy, cells, seed + 1)
+            d = math.hypot(px - x, py - y)
+            if d < d1:
+                d1, d2 = d, d1
+            elif d < d2:
+                d2 = d
+    return d1, d2
+
+def pfbm(u, v, seed, base=2, octaves=3):
+    s, amp, tot = 0, 1, 0
+    for o in range(octaves):
+        s += pnoise(u, v, base << o, seed + o * 17) * amp
+        tot += amp
+        amp *= .5
+    return s / tot
+
+def hexrgb(code):
+    return [int(code[i:i+2], 16) / 255 for i in (0, 2, 4)]
+
+def lerp3(a, b, t):
+    return [a[i] + (b[i] - a[i]) * t for i in range(3)]
+
+def ground_material(name, rough, transmission=0, ior=1.45, coat=0, spec=.5):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    attr = nt.nodes.new('ShaderNodeVertexColor')
+    attr.layer_name = 'Col'
+    nt.links.new(attr.outputs['Color'], bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = rough
+    bsdf.inputs['IOR'].default_value = ior
+    bsdf.inputs['Transmission Weight'].default_value = transmission
+    bsdf.inputs['Coat Weight'].default_value = coat
+    bsdf.inputs['Specular IOR Level'].default_value = spec
+    return m
+
+def ground_plane(name, color, height, rough=.85, n=36, z=0, transmission=0, ior=1.45, coat=0, spec=.5):
+    """3 x 3 tiles, vertex colours and heights from periodic functions of (u, v) in [0, 1)."""
+    pts, polys, cols = [], [], []
+    m = 3 * n
+    for j in range(m + 1):
+        for i in range(m + 1):
+            x, y = -1.5 + i / n, -1.5 + j / n
+            u, v = (x + .5) % 1, (y + .5) % 1
+            pts.append((x, y, z + height(u, v)))
+            cols.append(color(u, v))
+    for j in range(m):
+        for i in range(m):
+            a = j * (m + 1) + i
+            polys.append((a, a + 1, a + m + 2, a + m + 1))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(pts, [], polys)
+    attr = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for k, c in enumerate(cols):
+        lin = [((a + .055) / 1.055) ** 2.4 for a in c]
+        attr.data[k].color = lin + [1]
+    me.materials.append(ground_material(name, rough, transmission, ior, coat, spec))
+    for p in me.polygons:
+        p.use_smooth = True
+    obj = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(obj)
+    return obj
+
+def scatter(count, fn, seed):
+    """Calls fn(x, y, r) for random points of the unit tile and its 8 copies."""
+    r = rng.Random(seed)
+    for _ in range(count):
+        x, y = r.random() - .5, r.random() - .5
+        state = r.random()
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                rr = rng.Random(int(state * 1e9))
+                fn(x + dx, y + dy, rr)
+
+def blade(x, y, r, h, cols, lean=.35):
+    a = r.random() * 2 * pi
+    w = .006 + r.random() * .006
+    tip = (x + cos(a) * h * lean * r.random(), y + sin(a) * h * lean * r.random(), h * (.6 + r.random() * .5))
+    mesh([(x - w * sin(a), y + w * cos(a), 0), (x + w * sin(a), y - w * cos(a), 0), tip], [(0, 1, 2), (2, 1, 0)], r.choice(cols))
+
+def pebble(x, y, r, size, cols):
+    s = size * (.6 + r.random() * .8)
+    ball(x, y, s * .25, s, s * (.7 + r.random() * .5), s * .45, r.choice(cols), .2, 6)
+
+def ground_tile(kind, var):
+    seed = 900 + GROUND_KINDS.index(kind) * 37 + var * 5
+    objs = []
+    def flat(name, c, h=lambda u, v: 0, **kw):
+        objs.append(ground_plane(name, c, h, **kw))
+    if kind == 'grass':
+        lo, hi = hexrgb('5c9440'), hexrgb('a3c45a')
+        flat('g', lambda u, v: lerp3(lo, hi, pfbm(u, v, seed)), lambda u, v: pfbm(u, v, seed + 3, 4) * .02)
+        scatter(760, lambda x, y, r: blade(x, y, r, .04 + r.random() * .05, ['5b9a3a', '74ad42', '93c04e', '4c8435', 'adc65a']), seed)
+        if var in (1, 3):
+            scatter(7, lambda x, y, r: pebble(x, y, r, .02, ['ffffff', 'ffe36b', 'f7f2e3']), seed + 1)
+        scatter(2, lambda x, y, r: pebble(x, y, r, .025, ['9a9a8c', '8a8778']), seed + 2)
+    elif kind == 'sand':
+        lo, hi = hexrgb('c49a5c'), hexrgb('e4c88f')
+        flat('s', lambda u, v: lerp3(lo, hi, .55 * pfbm(u, v, seed) + .45 * (.5 + .5 * sin(2 * pi * (3 * u + 2 * v + pfbm(u, v, seed + 5))))),
+             lambda u, v: .012 * sin(2 * pi * (3 * u + 2 * v + pfbm(u, v, seed + 5))), rough=.95)
+        scatter(9, lambda x, y, r: pebble(x, y, r, .018, ['efe6d8', 'c9b9a5', 'a39b8f', 'f3d8c6']), seed)
+        if var == 2:
+            scatter(4, lambda x, y, r: blade(x, y, r, .09, ['9aa860', 'b2b673']), seed + 1)
+    elif kind in ('water', 'shallow'):
+        if kind == 'shallow':
+            lo, hi = hexrgb('c9a970'), hexrgb('e9d39b')
+            flat('bed', lambda u, v: lerp3(lo, hi, pfbm(u, v, seed)), lambda u, v: .01 * pfbm(u, v, seed + 2, 4), z=-.05)
+            scatter(6, lambda x, y, r: pebble(x, y, r, .02, ['a39b8f', '7f8a6a']), seed)
+            deep, light = hexrgb('3a9f98'), hexrgb('72c9b6')
+            flat('w', lambda u, v: lerp3(deep, light, pfbm(u, v, seed + 7)),
+                 lambda u, v: .0015 * sin(2 * pi * (2 * u + 3 * v)) + .002 * pnoise(u, v, 8, seed + 9),
+                 rough=.3, transmission=.7, ior=1.33, spec=.05)
+        else:
+            deep, light = hexrgb('0b5571'), hexrgb('1d8199')
+            flat('w', lambda u, v: lerp3(deep, light, pfbm(u, v, seed)),
+                 lambda u, v: .002 * sin(2 * pi * (2 * u + 3 * v + pfbm(u, v, seed + 1))) + .002 * pnoise(u, v, 8, seed + 9),
+                 rough=.35, spec=.06)
+    elif kind == 'watt':
+        lo, hi = hexrgb('6a604f'), hexrgb('8d8169')
+        def wh(u, v):
+            return .008 * sin(2 * pi * (4 * u + v + .6 * pfbm(u, v, seed + 2)))
+        flat('m', lambda u, v: lerp3(lo, hi, pfbm(u, v, seed)), wh, rough=.5, spec=.12)
+        pool = hexrgb('4f7d88')
+        flat('p', lambda u, v: pool, lambda u, v: -.03 + .05 * pfbm(u, v, seed + 4, 2, 2), rough=.3, spec=.06)
+        scatter(10, lambda x, y, r: pebble(x, y, r, .012, ['f2ece0', '5a4f45', 'd8cbb8']), seed)
+    elif kind == 'moor':
+        lo, hi = hexrgb('3f3a28'), hexrgb('6a6238')
+        flat('m', lambda u, v: lerp3(lo, hi, pfbm(u, v, seed)), lambda u, v: .02 * pfbm(u, v, seed + 2, 4), rough=.7)
+        pool = hexrgb('26302a')
+        flat('p', lambda u, v: pool, lambda u, v: -.02 + .045 * pfbm(u, v, seed + 4, 2, 2), rough=.3, spec=.05)
+        scatter(26, lambda x, y, r: [blade(x + r.uniform(-.03, .03), y + r.uniform(-.03, .03), r, .1, ['7c8a3a', '9a9548', '5f6d2e', 'c7b97a'], .2) for _ in range(6)], seed)
+        if var % 2:
+            scatter(5, lambda x, y, r: pebble(x, y + .0, r, .01, ['f5f2ea']), seed + 3)  # Wollgras
+    elif kind == 'clay':
+        lo, hi = hexrgb('8a6544'), hexrgb('b38a5f')
+        def crack(u, v):
+            d1, d2 = pvoronoi(u, v, 7, seed + 3)
+            return min(1, (d2 - d1) * 14)
+        flat('c', lambda u, v: [c * (.8 + .2 * crack(u, v)) for c in lerp3(lo, hi, pfbm(u, v, seed))],
+             lambda u, v: .005 * crack(u, v) + .01 * pfbm(u, v, seed + 2), n=72, rough=.9)
+        scatter(5, lambda x, y, r: pebble(x, y, r, .02, ['9a7a5a', '7e6450']), seed)
+    elif kind == 'heath':
+        lo, hi = hexrgb('5a4d36'), hexrgb('6f6445')
+        flat('h', lambda u, v: lerp3(lo, hi, pfbm(u, v, seed)), lambda u, v: .015 * pfbm(u, v, seed + 2, 4))
+        def shrub(x, y, r):
+            for _ in range(5):
+                xx, yy = x + r.uniform(-.04, .04), y + r.uniform(-.04, .04)
+                s = r.uniform(.018, .034)
+                ball(xx, yy, s * .8, s, s, s * .8, r.choice(['7d5670', '96648a', '6d5a40', '5f6e3f', '4f5f35', '7a6a42']), .25, 6)
+        scatter(64, shrub, seed)
+    elif kind == 'field':
+        # Reihen parallel zur Kachel-x-Achse (Welt-x), 7 Reihen je Kachel
+        rows = [(k + .5) / 7 - .5 for k in range(7)]
+        if var == 2:  # gepflügt
+            lo, hi = hexrgb('6e4f33'), hexrgb('9a7350')
+            flat('f', lambda u, v: [c * (.75 + .25 * (.5 + .5 * sin(2 * pi * 7 * v))) for c in lerp3(lo, hi, pfbm(u, v, seed))],
+                 lambda u, v: .018 * (.5 + .5 * sin(2 * pi * 7 * v)) + .006 * pnoise(u, v, 8, seed), n=56, rough=.95)
+        else:
+            soil = hexrgb('7a5a3c')
+            flat('f', lambda u, v: [c * (.85 + .15 * pfbm(u, v, seed)) for c in soil],
+                 lambda u, v: .008 * (.5 + .5 * sin(2 * pi * 7 * v)), n=56)
+            crop = {0: (['d8b452', 'c9a441', 'e6c867', 'b8923a'], .11), 1: (['7fae45', '91bd4f', '6c9c3c'], .06),
+                    3: (['e8d43c', 'f3df4a', 'd9c232'], .09)}[var]
+            r0 = rng.Random(seed)
+            for y0 in rows:
+                per = 40 if var == 0 else 26
+                for k in range(per):
+                    x0 = (k + r0.random() * .6) / per - .5
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            rr = rng.Random(hash((y0, k)) & 0xffffff)
+                            x, y = x0 + dx, y0 + dy + rr.uniform(-.012, .012)
+                            if var == 0:
+                                for s in range(5):
+                                    blade(x + rr.uniform(-.01, .01), y + rr.uniform(-.01, .01), rr, crop[1], crop[0], .12)
+                            elif var == 1:
+                                s = rr.uniform(.016, .024)
+                                ball(x, y, s * .9, s, s, s * .9, rr.choice(crop[0]), .25, 6)
+                            else:
+                                blade(x, y, rr, crop[1] * .8, ['6f9a3c', '5f8a34'], .1)
+                                s = rr.uniform(.014, .02)
+                                ball(x, y, crop[1], s, s, s * .7, rr.choice(crop[0]), .3, 5)
+    if verts:
+        objs.append(build_object('detail', 0))
+    scene.cycles.samples = 192
+    render_view_to(os.path.join(ground_out, f'{kind}-{var}.webp'), 128, 64)
+    scene.cycles.samples = 18
+    for o in objs:
+        remove_object(o)
+
+def render_view_to(path, w, h):
+    scene.render.resolution_x = w
+    scene.render.resolution_y = h
+    camera.data.ortho_scale = max(w, h) / 90.5097
+    camera.location = direction * 16
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+# Wege: 16 Nachbarschaftsmasken wie roadMask() im Spiel (1 = +x, 2 = -x, 4 = +y, 8 = -y,
+# in Kachelkoordinaten u = x + .5, v = .5 - y). Weiche Ränder über die Alpha-Farbe der Fläche.
+ROAD_DIRS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+
+def star_dist(mask, u, v):
+    segs = [(.5 + dx * .62, .5 + dy * .62) for k, (dx, dy) in enumerate(ROAD_DIRS) if mask & (1 << k)]
+    if not segs:
+        return math.hypot(u - .5, v - .5) - .12
+    best = 9
+    for ex, ey in segs:
+        bx, by = ex - .5, ey - .5
+        t = max(0, min(1, ((u - .5) * bx + (v - .5) * by) / (bx * bx + by * by)))
+        best = min(best, math.hypot(u - .5 - bx * t, v - .5 - by * t))
+    return best
+
+def sstep(a, b, x):
+    t = max(0, min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+def road_tile(mask):
+    n = 72
+    pts, polys, cols = [], [], []
+    lo, hi = hexrgb('7a5a36'), hexrgb('a88552')
+    grass = hexrgb('6f9444')
+    for j in range(n + 1):
+        for i in range(n + 1):
+            x, y = -.51 + 1.02 * i / n, -.51 + 1.02 * j / n
+            u, v = x + .5, .5 - y
+            d = star_dist(mask, u, v) + (pfbm(u % 1, v % 1, 77, 6) - .5) * .08
+            alpha = 1 - sstep(.15, .3, d)
+            rut = math.exp(-((d - .095) ** 2) / .0004)
+            c = [k * (1 - rut * .22) for k in lerp3(lo, hi, pnoise(u % 1, v % 1, 20, 78))]
+            if d < .035:
+                c = lerp3(c, grass, .5 * sstep(.4, .7, pnoise(u % 1, v % 1, 18, 79)))
+            pts.append((x, y, .003 - rut * .006 + (.004 if d < .035 else 0)))
+            cols.append(c + [alpha])
+    for j in range(n):
+        for i in range(n):
+            a = j * (n + 1) + i
+            polys.append((a, a + 1, a + n + 2, a + n + 1))
+    me = bpy.data.meshes.new('road')
+    me.from_pydata(pts, [], polys)
+    attr = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for k, c in enumerate(cols):
+        attr.data[k].color = [((a + .055) / 1.055) ** 2.4 for a in c[:3]] + [c[3]]
+    mat = ground_material('road', .95, spec=.3)
+    nt = mat.node_tree
+    nt.links.new(nt.nodes['Color Attribute'].outputs['Alpha'], nt.nodes['Principled BSDF'].inputs['Alpha'])
+    me.materials.append(mat)
+    for p in me.polygons:
+        p.use_smooth = True
+    obj = bpy.data.objects.new('road', me)
+    scene.collection.objects.link(obj)
+    r = rng.Random(500 + mask)
+    for _ in range(40):
+        x, y = r.uniform(-.42, .42), r.uniform(-.42, .42)
+        if star_dist(mask, x + .5, .5 - y) < .13:
+            pebble(x, y, r, .012, ['d5c9ad', 'bfb39a', 'a49a88'])
+    objs = [obj]
+    if verts:
+        objs.append(build_object('pebbles', 0))
+    scene.cycles.samples = 192
+    render_view_to(os.path.join(ground_out, f'road-{mask}.webp'), 128, 64)
+    scene.cycles.samples = 18
+    for o in objs:
+        remove_object(o)
+
+if RENDER and (not wanted or 'roads' in wanted):
+    for mask in range(16):
+        road_tile(mask)
+
+if RENDER and (not wanted or 'ground' in wanted or any(w.startswith('ground:') for w in wanted)):
+    only = [w[7:] for w in wanted if w.startswith('ground:')]
+    for kind in GROUND_KINDS:
+        if only and kind not in only:
+            continue
+        for var in range(4):
+            ground_tile(kind, var)

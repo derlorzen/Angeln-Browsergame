@@ -45,13 +45,22 @@ Im Spiel wechselt **Menü → Grafikstil** die Darstellung bei gleicher Kamera u
 Gespeicherte Einstellungen bleiben gültig. Neue Spieler starten weiterhin mit „Gemalt“.
 
 Die Gebäude, Bäume und Einheiten wurden in Blender modelliert und aus der Spielperspektive beleuchtet.
-Der Browser lädt für die Vorschau zwei Bilder und für die vollständige Spielwelt insgesamt rund 1,1 MB WebP.
+Auch Boden und Wege kommen aus Blender: neun Bodenarten (Wasser, Flachwasser, Watt, Sand, Moor, Lehm, Feld,
+Heide, Gras) in je vier Varianten und 16 Wegstücke. Die Geometrie jeder Kachel wiederholt sich exakt, daher
+fügen sich die Kacheln nahtlos aneinander; Übergänge zwischen Bodenarten entstehen im Browser aus denselben Bildern.
+Der Browser lädt für die Vorschau zwei Bilder und für die vollständige Spielwelt insgesamt rund 1,4 MB WebP.
 Canvas 2D und WebGL verwenden dieselben Bilder. Fahnen und Uniformen erhalten die Spielerfarbe im Browser.
 Wenn ein Bild fehlt, springt für dieses Motiv die gemalte Fassung ein.
 
-Die fertigen Bilder liegen in `public/modern/`. Für einen normalen Build genügt Node.js.
-Zum erneuten Rendern mit Blender 4.3 im Projektverzeichnis `blender -b -t 6 -P tools/render_modern.py` ausführen.
-Für einzelne Modelle die Namen anhängen, z. B. `-- hall home0 arbeiter`.
+Die fertigen Bilder liegen in `public/modern/` (Böden und Wege in `public/modern/ground/`). Für einen normalen
+Build genügt Node.js. Zum erneuten Rendern mit Blender 4.3 im Projektverzeichnis
+`blender -b -t 6 -P tools/render_modern.py` ausführen. Für einzelne Modelle die Namen anhängen, z. B.
+`-- hall home0 arbeiter`; `-- ground` rendert alle Böden, `-- ground:grass` eine Bodenart, `-- roads` die Wege.
+
+Jedes Modell wird zusätzlich als 3D-Datei (glTF, Draco-komprimiert) nach `public/models/` exportiert, Figuren
+mit ihren neun Bewegungsphasen als Objekte `f0` … `f8`; die Spielerfarbe trägt das Material `ff00bc`. Diese
+Dateien sind für eine spätere Echtzeit-3D-Darstellung gedacht und werden vom Spiel noch nicht geladen.
+`MODERN_RENDER=0` exportiert nur die Modelle (Sekunden), `MODERN_GLB=0` rendert nur die Bilder.
 
 ## Version 0.9.0 · Chronik der Küsten
 

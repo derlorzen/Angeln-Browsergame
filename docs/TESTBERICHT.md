@@ -1,5 +1,15 @@
 # Testbericht – Version 0.1
 
+## Ergänzung: Blender-Böden, Wege und 3D-Modelle (27. Dezember 2026)
+
+Cloud-Container ohne GPU, Blender 4.3.2 (Cycles, CPU), Chromium headless; WebGL über SwiftShader.
+
+- Rendern: 36 Bodenkacheln und 16 Wegstücke in rund 1 Minute, Export aller 59 Modelle als glTF in 6 s.
+- Nahtlosigkeit: Kacheln zu Flächen zusammengesetzt und in der Partie geprüft (WebGL und Canvas 2D), keine Kanten.
+- 3D-Modelle per Wiederimport in Blender geprüft: Figuren mit 9 Posen, Spielerfarbe als Material `ff00bc`.
+- `npm test`: 110/110 (neu: Bodenkacheln vollständig und 128 × 64, zu jedem Motiv eine gültige glTF-2.0-Datei).
+- `npm run e2e:sp`: 20/20. `e2e/run-modern.mjs`: Canvas, Touch und WebGL bestanden (111 geladene Bilder).
+
 ## Ergänzung: Grafiküberarbeitung (1. Dezember 2026)
 
 Cloud-Container ohne GPU, Linux, Node 22, Chromium (headless, Playwright-Core); WebGL über SwiftShader.

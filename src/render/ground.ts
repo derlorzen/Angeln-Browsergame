@@ -6,6 +6,7 @@ import type { GameMap } from '../sim/map';
 import { T, isWater } from '../sim/map';
 import { S, TH, TW, canvas, shade, type Ctx } from './draw';
 import { getArtStyle, tagArtCanvas } from './artstyles';
+import { modernGround, modernRoad } from './modern';
 
 // ------------------------------------------------------------------ Geländearten für die Überblendung
 /** Reihenfolge = Vorrang: Höhere Arten überlappen die Ränder niedrigerer (Gras franst über Sand, Sand über Wasser …). */
@@ -172,7 +173,20 @@ function groundColor(kind: number, variant: number, u: number, v: number): RGB {
   }
 }
 
+/** Gerendertes Kachelbild (Rechteck um die Raute) auf die Raute beschnitten. */
+function diamondFrom(img: HTMLImageElement, cat: 'terrain' | 'overlay'): HTMLCanvasElement {
+  const [c, g] = canvas(W, H);
+  g.save();
+  clipDiamond(g);
+  g.drawImage(img, 0, 0, W, H);
+  g.restore();
+  return tagArtCanvas(c, cat);
+}
+
 function paintGround(kind: number, variant: number): HTMLCanvasElement {
+  // Stil Modern: in Blender gerenderte, nahtlos kachelbare Böden (tools/render_modern.py); sonst gemalt
+  const rendered = getArtStyle() === 'modern' ? modernGround(kind, variant) : undefined;
+  if (rendered) return diamondFrom(rendered, 'terrain');
   const [c, g] = paintPixels((u, v) => {
     const [r, gg, b] = groundColor(kind, variant, u, v);
     return [r, gg, b, 1];
@@ -316,6 +330,8 @@ function starDist(mask: number, u: number, v: number): number {
 }
 
 function paintRoad(mask: number): HTMLCanvasElement {
+  const rendered = getArtStyle() === 'modern' ? modernRoad(mask) : undefined;
+  if (rendered) return diamondFrom(rendered, 'overlay');
   const [c] = paintPixels((u, v) => {
     const n = fbm(u * 6, v * 6, 77, 3, 6);
     const d = starDist(mask, u, v) + (n - 0.5) * 0.08;
@@ -615,8 +631,9 @@ export function tileTint(map: GameMap, kind: number, x: number, y: number, depth
     return rgbInt(1 - k * 0.58 - n * 0.05, 1 - k * 0.42 - n * 0.04, 1 - k * 0.26);
   }
   if (getArtStyle() === 'modern' && kind === GK.GRASS) {
-    const sun = .77 + n * .26;
-    return rgbInt(sun * (.72 + .48 * m), sun, sun * (1.13 - .32 * m));
+    // Großflächig sonnige (gelbliche) und schattige (kühlere) Weiden; Halme und Farbe kommen aus der Kachel
+    const sun = .8 + n * .22;
+    return rgbInt(sun * (.9 + .2 * m), sun, sun * (.97 - .14 * m));
   }
   const b = 0.8 + n * 0.2;
   // warm (gelblich, trockene Weiden) gegen kühl (sattgrüne Senken); dazu einzelne strohgelbe Flecken

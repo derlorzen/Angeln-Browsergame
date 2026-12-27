@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { BUILDING_TYPES, BUILDINGS, UNIT_TYPES } from '../src/data/defs';
-import { MODERN_ASSETS, modelName, TREE_SPECIES } from '../src/render/modern';
+import { GROUND_KINDS, MODERN_ASSETS, modelName, TREE_SPECIES } from '../src/render/modern';
 import { describe, it, expect } from 'vitest';
 import { ART_STYLE_NAMES, getArtStyle, parseArtStyle, setArtStyle } from '../src/render/artstyles';
 
@@ -35,7 +35,30 @@ describe('3D-Miniaturen', () => {
   }
 
   it('liefert alle WebP-Dateien genau einmal aus', () => {
-    expect(MODERN_ASSETS.map(name => name + '.webp').sort()).toEqual(readdirSync('public/modern').sort());
+    const files = [
+      ...readdirSync('public/modern').filter(f => f !== 'ground'),
+      ...readdirSync('public/modern/ground').map(f => 'ground/' + f),
+    ];
+    expect(MODERN_ASSETS.map(name => name + '.webp').sort()).toEqual(files.sort());
+  });
+  it('hat Bodenkacheln für jede Bodenart, Variante und Wegmaske in Kachelgröße', () => {
+    // Böden sind deckend (einfaches WebP), Wege brauchen Transparenz (erweitertes WebP)
+    const opaque = (name: string) => {
+      const data = readFileSync(`public/modern/${name}.webp`);
+      expect(data.toString('ascii', 8, 16)).toBe('WEBPVP8 ');
+      return [data.readUInt16LE(26) & 0x3fff, data.readUInt16LE(28) & 0x3fff];
+    };
+    for (const k of GROUND_KINDS) for (const v of [0, 1, 2, 3]) expect(opaque(`ground/${k}-${v}`)).toEqual([128, 64]);
+    for (let m = 0; m < 16; m++) expect(dimensions(`ground/road-${m}`)).toEqual([128, 64]);
+  });
+  it('exportiert zu jedem Motiv ein 3D-Modell (glTF)', () => {
+    const models = MODERN_ASSETS.filter(name => !name.startsWith('ground/'));
+    expect(readdirSync('public/models').sort()).toEqual(models.map(name => name + '.glb').sort());
+    for (const name of models) {
+      const data = readFileSync(`public/models/${name}.glb`);
+      expect(data.toString('ascii', 0, 4)).toBe('glTF');
+      expect(data.readUInt32LE(4)).toBe(2);
+    }
   });
   it('passt zu den Ankern aller Gebäude, Hausvarianten und Epochen', () => {
     for (const t of BUILDING_TYPES) {
