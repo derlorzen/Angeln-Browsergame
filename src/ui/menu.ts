@@ -118,6 +118,7 @@ export class Menu {
         ${action('guide', 'question', 'Anleitung')}
         ${action('bg', 'information', 'Quellen')}
       </div>
+      <p class="note"><a style="color:inherit;text-decoration:underline" href="./rechtliches.html#impressum" target="_blank" rel="noopener noreferrer">Impressum</a> · <a style="color:inherit;text-decoration:underline" href="./rechtliches.html#datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</a></p>
       <button data-a="sound" class="btn sound-switch" title="Ton umschalten"></button>`);
     this.root.classList.add('home');
     const syncSound = () => {
