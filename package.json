@@ -1,7 +1,7 @@
 {
   "name": "angeln-fuersten-der-schlei",
   "private": true,
-  "version": "0.10.1",
+  "version": "0.11.0",
   "type": "module",
   "description": "Angeln – Fürsten der Schlei: Echtzeit-Strategie im Browser",
   "scripts": {
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/run-e2e.mjs",
+    "e2e:relay": "node e2e/run-e2e-relay.mjs",
     "e2e:sp": "node e2e/run-sp.mjs",
     "e2e:mobile": "node e2e/run-mobile.mjs",
     "e2e:mobile:net": "node e2e/run-mobile-net.mjs",
@@ -31,6 +32,7 @@
   "dependencies": {
     "@fontsource/alegreya": "^5.3.1",
     "@fontsource/cinzel": "^5.3.1",
-    "pixi.js": "8.20.1"
+    "pixi.js": "8.20.1",
+    "ws": "^8.23.4"
   }
 }

@@ -5,9 +5,10 @@ import { sound } from '../audio/sound';
 import { RULES } from '../data/defs';
 import { GuestDriver, HostDriver, LocalDriver } from '../game/drivers';
 import { Game } from '../game/game';
-import { PeerLink } from '../net/peer';
+import { PeerLink, type GameLink, type IceSettings } from '../net/peer';
+import type { RoomLink } from '../net/relay';
 import { PROTOCOL_VERSION, parseGuestMsg, parseHostMsg, seated, type HostMsg, type LobbyPlayer, type LobbyState } from '../net/protocol';
-import { Room, RoomError, cleanCode, formatCode } from '../net/rooms';
+import { Room, cleanCode, formatCode } from '../net/rooms';
 import { SignalError } from '../net/signal';
 import { prepareModern } from '../render/modern';
 import { ART_STYLES, parseArtStyle, ART_STYLE_NAMES, artStyleOptions, getArtStyle, setArtStyle } from '../render/artstyles';
@@ -54,7 +55,7 @@ export class Menu {
   private root = document.getElementById('screen-menu')!;
   private settings: Settings = loadSettings();
   private game: Game | null = null;
-  private link: PeerLink | null = null;
+  private link: GameLink | null = null;
   /** Lobby sauber verlassen (Verbindungen schließen, Spielcode freigeben) */
   private lobbyCleanup: (() => void) | null = null;
 
@@ -446,6 +447,8 @@ export class Menu {
         <input type="text" data-f="stun" size="34" value="${esc(ice.stunUrl)}"></div>
       <div class="row"><label><input type="radio" name="ice" value="none" ${ice.mode === 'none' ? 'checked' : ''}> ohne ICE-Dienste</label>
         <span class="note">nur gleiches Gerät / gleiches lokales Netz</span></div>
+      <div class="row"><label><input type="radio" name="ice" value="relay" ${ice.mode === 'relay' ? 'checked' : ''}> immer über den Spielserver</label>
+        <span class="note">keine direkte Verbindung, etwas höhere Verzögerung (nur mit Spielcode)</span></div>
       <div class="row"><label>Eigener TURN (optional)</label><input type="text" data-f="turn" size="34" placeholder="turn:mein-server.example:3478" value="${esc(ice.turnUrl)}"></div>
       <div class="row"><label>TURN Benutzer/Passwort</label><input type="text" data-f="tu" size="14" value="${esc(ice.turnUser)}"><input type="text" data-f="tp" size="14" value="${esc(ice.turnPass)}"></div>
       ${NETWORK_HTML}
@@ -471,7 +474,7 @@ export class Menu {
     this.bind(box, {
       back: () => this.main(),
       save: () => {
-        const mode = (box.querySelector<HTMLInputElement>('input[name=ice]:checked')?.value ?? 'stun') as 'stun' | 'none';
+        const mode = (box.querySelector<HTMLInputElement>('input[name=ice]:checked')?.value ?? 'stun') as IceSettings['mode'];
         const stun = v('stun');
         const turn = v('turn');
         const msg = box.querySelector('[data-msg]')!;
@@ -503,6 +506,7 @@ export class Menu {
 
   private iceSummary(): string {
     const i = this.settings.ice;
+    if (i.mode === 'relay') return 'über den Spielserver (gilt nur mit Spielcode, hier nur lokales Netz)';
     return i.mode === 'stun' ? `STUN: ${esc(i.stunUrl)}${i.turnUrl ? ' · eigener TURN' : ' · kein TURN'}` : `ohne ICE-Dienste (nur lokales Netz)${i.turnUrl ? ' · eigener TURN' : ''}`;
   }
 
@@ -621,12 +625,35 @@ export class Menu {
               if (done || room !== r) return;
               window.clearTimeout(slow);
               st.textContent = '';
-              setMsg('Die Verbindung zum Host kam nicht zustande. Ist sein Spiel noch geöffnet? Mit „Beitreten“ erneut versuchen; bei strengen Firewalls hilft ein TURN-Server (Einstellungen).');
-              r.close();
+              setMsg('Die Verbindung zum Host kam nicht zustande. Ist sein Spiel noch geöffnet? Mit „Beitreten“ erneut versuchen.');
               this.closeLink();
+              r.close();
             }, ms);
           };
           arm(60000);
+          const link = r.relay.link(0);
+          this.link = link;
+          // Ereignisse vor dem ersten Angebot festlegen: die Verbindung kann sofort aufgehen
+          link.onClose = (reason) => {
+            if (this.link !== link || done) return;
+            window.clearTimeout(timer);
+            window.clearTimeout(slow);
+            st.textContent = '';
+            setMsg(reason);
+          };
+          link.onOpen = () => {
+            window.clearTimeout(timer);
+            window.clearTimeout(slow);
+            r.stopListening();
+            done = true;
+            if (this.link === link) this.guestLobby(link, name);
+          };
+          const viaRelay = () => {
+            if (link.state === 'connecting') st.textContent = 'Keine direkte Verbindung – verbinde über den Spielserver …';
+            link.useRelay();
+          };
+          if (this.settings.ice.mode === 'relay') viaRelay();
+          else link.fallbackIn(20000); // kein Angebot vom Host
           r.onEvent = async (ev) => {
             if (room !== r) return;
             if (ev.t === 'closed') {
@@ -636,7 +663,8 @@ export class Menu {
               setMsg(ev.reason);
             } else if (ev.t === 'msg' && ev.from === 0) {
               if (ev.data.startsWith('{')) {
-                // Fehlermeldung des Hosts (z. B. Spiel voll)
+                // Der Host bietet keine direkte Verbindung an, oder Fehlermeldung (z. B. Spiel voll)
+                if (ev.data.includes('"relay"')) return viaRelay();
                 window.clearTimeout(timer);
                 window.clearTimeout(slow);
                 st.textContent = '';
@@ -648,26 +676,18 @@ export class Menu {
                 r.close();
                 return;
               }
+              if (link.via === 'relay') return;
               try {
                 st.textContent = 'Verbindungsangebot erhalten – antworte …';
-                const { link, code } = await PeerLink.join(this.settings.ice, ev.data, name);
-                if (room !== r) return link.close();
-                this.link = link;
-                // Ereignisse vor dem Absenden der Antwort festlegen: die Verbindung kann sofort aufgehen
-                link.onClose = (reason) => {
-                  if (this.link === link && !done) setMsg(reason);
-                };
-                link.onOpen = () => {
-                  window.clearTimeout(timer);
-                  window.clearTimeout(slow);
-                  r.stopListening();
-                  done = true;
-                  if (this.link === link) this.guestLobby(link, name);
-                };
+                const { link: direct, code } = await PeerLink.join(this.settings.ice, ev.data, name);
+                link.useDirect(direct);
                 await r.send(0, code);
-                if (link.state !== 'open') st.textContent = 'Antwort gesendet – warte auf die direkte Verbindung …';
-              } catch (e) {
-                setMsg(e instanceof SignalError || e instanceof RoomError ? e.message : `Verbindungsfehler: ${(e as Error).message}`);
+                if (link.state === 'connecting' && link.via === 'direct') {
+                  st.textContent = 'Antwort gesendet – warte auf die direkte Verbindung …';
+                  link.fallbackIn(10000);
+                }
+              } catch {
+                viaRelay(); // WebRTC nicht verfügbar oder kein Verbindungsweg
               }
             }
           };
@@ -747,7 +767,7 @@ export class Menu {
         );
       },
       connect: async () => {
-        if (!this.link) return setMsg('Bitte zuerst eine Einladung erzeugen.');
+        if (!(this.link instanceof PeerLink)) return setMsg('Bitte zuerst eine Einladung erzeugen.');
         const code = box.querySelector<HTMLTextAreaElement>('[data-f=answer]')!.value;
         try {
           const ans = await this.link.acceptAnswer(code);
@@ -908,9 +928,11 @@ export class Menu {
     };
     const room = o.room;
     /** verbundene Mitspieler: Platz → Verbindung */
-    const seats = new Map<number, PeerLink>();
+    const seats = new Map<number, GameLink>();
     /** im Aufbau befindliche Verbindungen: Raum-ID → Verbindung */
-    const pending = new Map<number, PeerLink>();
+    const pending = new Map<number, RoomLink>();
+    /** Raum-IDs der verbundenen Mitspieler */
+    const joined = new Map<GameLink, number>();
     let started = false;
     let note = '';
     // für Ende-zu-Ende-Tests und Fehlersuche: Zustand der Host-Lobby
@@ -926,13 +948,13 @@ export class Menu {
         l.send({ t: 'bye', reason: 'Der Host hat die Lobby geschlossen.' } satisfies HostMsg);
         window.setTimeout(() => l.close(), 200);
       }
-      room?.close(false, 'Der Host hat das Spiel geschlossen.');
+      window.setTimeout(() => room?.close('Der Host hat das Spiel geschlossen.'), 300);
       this.lobbyCleanup = null;
       this.main();
     };
     this.lobbyCleanup = leaveLobby;
 
-    const attach = (link: PeerLink) => {
+    const attach = (link: GameLink) => {
       let seat = -1;
       link.onMessage = (raw) => {
         const m = parseGuestMsg(raw);
@@ -978,6 +1000,17 @@ export class Menu {
         render();
       };
       link.onClose = (reason) => gone(`Verbindung zu einem Mitspieler getrennt: ${reason}`);
+      link.onPause = () => {
+        if (started || seats.get(seat) !== link) return;
+        note = `${st.players[seat].name} verbindet sich neu …`;
+        render();
+      };
+      link.onResume = () => {
+        if (started || seats.get(seat) !== link) return;
+        note = '';
+        broadcast();
+        render();
+      };
     };
 
     if (o.manualLink) {
@@ -991,36 +1024,33 @@ export class Menu {
             void room.send(ev.id, JSON.stringify({ err: 'Das Spiel ist bereits voll.' })).catch(() => undefined);
             return;
           }
-          try {
-            const { link, code } = await PeerLink.host(this.settings.ice, o.name);
-            pending.set(ev.id, link);
-            attach(link);
-            link.onOpen = () => pending.delete(ev.id);
-            await room.send(ev.id, code);
-            note = `${ev.name} verbindet sich …`;
-            render();
-          } catch (e) {
-            // Den Gast nicht bis zum Timeout warten lassen. Keine internen Fehler übertragen.
-            pending.get(ev.id)?.close();
+          const link = room.relay.link(ev.id);
+          pending.set(ev.id, link);
+          attach(link);
+          link.onOpen = () => {
             pending.delete(ev.id);
-            void room.send(ev.id, JSON.stringify({
-              err: 'Der Host konnte keine Verbindung anbieten. Prüft die Netzwerkeinstellungen und versucht es erneut.',
-            })).catch(() => undefined);
-            note = `Verbindung zu ${ev.name} fehlgeschlagen: ${(e as Error).message}`;
-            render();
+            joined.set(link, ev.id);
+          };
+          note = `${ev.name} verbindet sich …`;
+          render();
+          const viaRelay = () => void room.send(ev.id, JSON.stringify({ relay: 1 })).catch(() => undefined);
+          if (this.settings.ice.mode === 'relay') return viaRelay();
+          try {
+            const { link: direct, code } = await PeerLink.host(this.settings.ice, o.name);
+            link.useDirect(direct);
+            await room.send(ev.id, code);
+          } catch {
+            viaRelay(); // WebRTC nicht verfügbar oder kein Verbindungsweg
           }
         } else if (ev.t === 'msg') {
-          const link = pending.get(ev.from);
-          if (!link) return;
           try {
-            await link.acceptAnswer(ev.data);
-          } catch (e) {
-            note = `Antwort eines Mitspielers ungültig: ${(e as Error).message}`;
-            render();
+            await pending.get(ev.from)?.direct?.acceptAnswer(ev.data);
+          } catch {
+            /* ungültig oder verspätet: Der Gast weicht von selbst auf das Relay aus */
           }
         } else if (ev.t === 'leave') {
           const link = pending.get(ev.id);
-          if (link && link.state !== 'open') link.close();
+          link?.close();
           pending.delete(ev.id);
         } else if (ev.t === 'closed') {
           note = `Spielcode nicht mehr gültig: ${ev.reason}`;
@@ -1028,6 +1058,7 @@ export class Menu {
         }
       };
       room.listen();
+      room.relay.connect(); // bereithalten, falls ein Mitspieler nicht direkt verbinden kann
     }
 
     const render = () => {
@@ -1108,19 +1139,21 @@ export class Menu {
           const list = seated(st);
           if (list.length < 2) return void (m.textContent = 'Es fehlt noch ein Gegner – wartet auf einen Mitspieler oder setzt eine KI auf einen Platz.');
           if (!list.every((p) => p.kind === 'ai' || p.ready)) return void (m.textContent = 'Alle Spieler müssen „bereit“ sein.');
+          if ([...seats.values()].some((l) => l.state !== 'open')) return void (m.textContent = 'Ein Mitspieler verbindet sich gerade neu – bitte kurz warten.');
           this.normalizeSeats(st);
           started = true;
           this.lobbyCleanup = null;
-          room?.close(true);
-          for (const l of pending.values()) if (l.state !== 'open') l.close();
+          void room?.started([...seats.values()].map((l) => joined.get(l) ?? -1));
+          for (const l of pending.values()) l.close();
           const seed = (Math.random() * 2 ** 31) | 0;
-          const links = new Map<number, PeerLink>();
+          const links = new Map<number, GameLink>();
           list.forEach((p, id) => {
             const seatIdx = st.players.indexOf(p);
             const l = seats.get(seatIdx);
             if (l) links.set(id, l);
           });
-          for (const [id, l] of links) l.send({ t: 'start', seed, goal: st.goal, rich: st.rich, me: id, players: list, map: st.map } satisfies HostMsg);
+          const startMsg = (id: number): HostMsg => ({ t: 'start', seed, goal: st.goal, rich: st.rich, me: id, players: list, map: st.map });
+          for (const [id, l] of links) l.send(startMsg(id));
           const world = new World({
             seed,
             mapId: st.map,
@@ -1128,12 +1161,16 @@ export class Menu {
             prestigeGoal: st.goal,
             richStart: st.rich,
           });
-          const driver = new HostDriver(world, links);
+          const driver = new HostDriver(world, links, startMsg);
           this.link = null; // Verbindungen gehören jetzt dem Treiber
           this.enterGame(() => Game.create(driver, {
             tutorial: false,
             hints: this.settings.hints,
-            onExit: () => this.exitGame(),
+            onExit: () => {
+              this.exitGame();
+              // erst nach dem Abschied an die Mitspieler
+              window.setTimeout(() => room?.close('Der Host hat die Partie beendet.'), 500);
+            },
             autosave: () => writeAutosave({ v: 1, savedAt: Date.now(), me: 0, world: world.serialize(), ais: driver.ais.map((a) => a.s), tutorial: false, mp: true, label: autoLabel(world) }),
             onFinished: () => clearAutosave(),
           }, this.settings.renderer));
@@ -1143,7 +1180,7 @@ export class Menu {
     render();
   }
 
-  private guestLobby(link: PeerLink, name: string): void {
+  private guestLobby(link: GameLink, name: string): void {
     let st: LobbyState | null = null;
     let started = false;
     let mySeat = 1;
@@ -1197,6 +1234,7 @@ export class Menu {
         render();
       } else if (m.t === 'reject') {
         window.clearInterval(helloTimer);
+        link.close();
         render(m.reason);
       } else if (m.t === 'ping') link.send({ t: 'pong', n: m.n });
       else if (m.t === 'start') {
@@ -1207,10 +1245,18 @@ export class Menu {
         this.enterGame(() => Game.create(driver, { tutorial: false, hints: this.settings.hints, onExit: () => this.exitGame() }, this.settings.renderer));
       } else if (m.t === 'bye') {
         started = true;
+        link.close();
         this.lobbyCleanup = null;
         const box = this.show(`<h2>Lobby geschlossen</h2><p>${esc(m.reason)}</p><div class="row"><button class="btn" data-a="back">Zum Hauptmenü</button></div>`);
         this.bind(box, { back: () => this.main() });
       }
+    };
+    link.onPause = () => {
+      if (!started) render('Verbindung unterbrochen – verbinde neu …');
+    };
+    // Die Begrüßung fordert den aktuellen Stand an: die Lobby oder, falls inzwischen gestartet, die Partie
+    link.onResume = () => {
+      if (!started) hello();
     };
     link.onClose = (reason) => {
       if (started) return;

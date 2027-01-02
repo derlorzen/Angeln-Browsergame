@@ -1,4 +1,5 @@
-// Produktionsserver: liefert das gebaute Spiel (dist/) aus und vermittelt unter /api/ die Mehrspieler-Räume.
+// Produktionsserver: liefert das gebaute Spiel (dist/) aus und vermittelt unter /api/ die Mehrspieler-Räume
+// samt Relay (WebSocket /api/relay) für Verbindungen, die direkt nicht zustande kommen.
 // Start: node server/server.mjs  (PORT, Standard 80; DIST, Standard ./dist)
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -71,5 +72,16 @@ const server = createServer(async (req, res) => {
     res.end();
   }
 });
+server.on('upgrade', (req, socket, head) => {
+  socket.on('error', () => undefined);
+  try {
+    if (!rooms.upgrade(req, socket, head)) socket.destroy();
+  } catch {
+    socket.destroy();
+  }
+});
 server.listen(PORT, () => console.log(`Angeln läuft auf Port ${PORT} (Dateien: ${DIST})`));
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => process.exit(0)));
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => {
+  rooms.stop();
+  server.close(() => process.exit(0));
+});

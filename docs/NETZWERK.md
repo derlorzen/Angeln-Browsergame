@@ -6,6 +6,7 @@
 |---|---|---|
 | **Hosting** | liefert HTML/JS/CSS aus | `server/server.mjs` (Docker/Coolify) oder beliebiger HTTPS-Webspace; simuliert nichts, speichert nichts |
 | **Signaling** | Austausch der Verbindungsbeschreibungen (SDP-Angebot/-Antwort inkl. ICE-Kandidaten) | **Spielcode-Vermittlung** über `/api/rooms` des eigenen Servers (`server/rooms.mjs`); Rückfall: **manuell**, Einladungs- und Antwortcode werden von den Spielern selbst übermittelt |
+| **Relay** | leitet die Spielnachrichten weiter, wenn es direkt nicht geht | eigener Server, WebSocket `/api/relay` (`server/rooms.mjs`, `src/net/relay.ts`); nur mit Spielcode |
 | **STUN** | ermittelt die von außen sichtbare Adresse (für NAT-Durchdringung) | optional, Standard `stun:stun.l.google.com:19302`, in *Einstellungen* änderbar oder abschaltbar. Externer Dienst, sieht keine Spieldaten |
 | **TURN** | Relay-Server, leitet den Datenverkehr weiter, wenn direkt nichts geht | **nicht** voreingestellt; optional eigener TURN-Server eintragbar |
 
@@ -23,11 +24,27 @@ läuft auf demselben Server, der das Spiel ausliefert.
    schickt es über `POST …/msg` an ihn; der Mitspieler antwortet auf demselben Weg mit dem Antwortcode.
 4. Der DataChannel öffnet sich, der Mitspieler sendet `hello` und erhält einen Lobbyplatz. Bis zu drei Mitspieler,
    je einer eigenen Verbindung zum Host (Sterntopologie).
-5. Beim Start schließt der Host den Raum (`…/close`, keine Beitritte mehr). Die Partie läuft danach nur noch über die
-   direkten Verbindungen; der Server sieht keine Spielzüge.
+5. Beim Start sperrt der Host den Raum (`…/close` mit `started`, keine Beitritte mehr). Für die Mitspieler der Partie
+   bleibt er bestehen, damit sie das Relay nutzen und sich neu verbinden können.
 
-Kommt die direkte Verbindung nicht innerhalb von 15 s zustande, versucht es der Mitspieler automatisch ein zweites
-Mal. Grenzen des Vermittlungsservers: höchstens 500 offene Räume, 3 Mitspieler je Raum, 64 KB je Anfrage, 48 KB je
+## Relay und Wiederverbinden
+
+- Der Host hält ab der Lobby einen WebSocket zum Server bereit. Ein Gast öffnet seinen erst, wenn die direkte Verbindung
+  10 s nach seiner Antwort nicht steht, WebRTC fehlt, sie abreißt oder „immer über den Spielserver“ eingestellt ist.
+- Sobald der Gast am Relay erscheint, nutzen beide Seiten für ihn nur noch diesen Weg. Ein Rückwechsel auf die direkte
+  Verbindung findet in derselben Partie nicht statt.
+- Reißt ein WebSocket ab, verbindet sich der Browser selbst neu (0,4 s bis 5 s Abstand). Danach schickt der Host einen
+  Vollzustand und der Gast alle noch nicht bestätigten Befehle; doppelte verwirft der Host anhand der Nummer.
+- Nach 60 s ohne Rückkehr übernimmt die KI die Siedlung, der Gast erhält eine Meldung. Wer die Seite schließt oder das
+  Spiel verlässt, meldet sich sofort ab. Nach dem Neuladen der Seite ist keine Rückkehr in die Partie möglich.
+- Gäste erreichen über das Relay nur den Host. Der Server hält die Nachrichten nicht fest, könnte sie aber technisch
+  lesen (Transportverschlüsselung bis zum Server, keine Ende-zu-Ende-Verschlüsselung).
+- Grenzen: 300 KB je Nachricht, dauerhaft 3 MB/s je Host und 128 KB/s je Gast. Staut sich ein langsamer Gast über 1 MB,
+  verwirft das Relay Zwischenstände und fordert danach einen Vollzustand an.
+- Ein Neustart des Servers (z. B. Deployment) löscht die Räume: Partien über das Relay enden, direkte laufen ohne
+  Rückfall weiter.
+
+ Grenzen des Vermittlungsservers: höchstens 500 offene Räume, 3 Mitspieler je Raum, 64 KB je Anfrage, 48 KB je
 Nachricht, 50 wartende Nachrichten je Teilnehmer, 20 neue Räume und 60 Fehlversuche je Adresse und Minute; Räume
 verfallen nach drei Stunden ohne Aktivität. Ein Spielcode ist kein Passwort: Wer ihn kennt, kann beitreten, solange
 Plätze offen sind – der Host kann Mitspieler in der Lobby entfernen und Plätze schließen.
@@ -63,8 +80,8 @@ lang. Er ist für statisches Hosting ohne `/api/rooms` gedacht und erreichbar ü
   Symmetrisches NAT (manche Mobilfunknetze, Firmen- und Hotelnetze, CGNAT) verhindert direkte Verbindungen.
 - **Ohne ICE-Dienste:** Es werden nur lokale Adressen angeboten. Das funktioniert in der Regel nur auf demselben
   Gerät oder im selben lokalen Netz. Keine externen Abhängigkeiten.
-- **Mit eigenem TURN:** erhöht die Erfolgsquote deutlich, setzt aber einen selbst betriebenen oder gemieteten Relay voraus.
-- Scheitert der Aufbau, erscheint nach max. 25 s: „Es konnte keine direkte Verbindung hergestellt werden (NAT/Firewall
+- **Mit eigenem TURN:** nur noch für den manuellen Code-Austausch von Bedeutung; erhöht die Erfolgsquote deutlich, setzt aber einen selbst betriebenen oder gemieteten Relay voraus.
+- Mit Spielcode springt bei gescheitertem Aufbau das Relay ein. Beim manuellen Code-Austausch erscheint nach max. 25 s: „Es konnte keine direkte Verbindung hergestellt werden (NAT/Firewall
   blockiert) …“. Eine universelle Verbindbarkeit wird nicht versprochen.
 
 ## Synchronisation (Host-autoritativ)

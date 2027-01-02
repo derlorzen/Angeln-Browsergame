@@ -3,7 +3,8 @@
 import { SignalError, decodeSignal, encodeSignal, newSessionId, type SignalPayload } from './signal';
 
 export interface IceSettings {
-  mode: 'stun' | 'none';
+  /** relay: nie direkt verbinden, immer über den Spielserver */
+  mode: 'stun' | 'none' | 'relay';
   stunUrl: string;
   turnUrl: string;
   turnUser: string;
@@ -25,13 +26,32 @@ export function iceServers(s: IceSettings): RTCIceServer[] {
   return out;
 }
 
-export type LinkState = 'new' | 'gathering' | 'waiting' | 'connecting' | 'open' | 'closed' | 'failed';
+export type LinkState = 'new' | 'gathering' | 'waiting' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'failed';
+
+/** Verbindung zu einem Mitspieler, unabhängig vom Weg (direkt: PeerLink, mit Relay-Rückfall: RoomLink). */
+export interface GameLink {
+  readonly state: LinkState;
+  readonly via: 'direct' | 'relay';
+  readonly buffered: number;
+  onOpen: () => void;
+  onMessage: (data: unknown) => void;
+  onClose: (reason: string) => void;
+  /** Verbindung unterbrochen, Wiederverbinden läuft */
+  onPause: () => void;
+  /** wieder verbunden; Nachrichten aus der Zwischenzeit können fehlen */
+  onResume: () => void;
+  send(obj: unknown): boolean;
+  close(reason?: string): void;
+}
 
 const GATHER_TIMEOUT_MS = 8000;
 const CONNECT_TIMEOUT_MS = 25000;
 export const MAX_INBOUND_BYTES = 256 * 1024;
 
-export class PeerLink {
+export class PeerLink implements GameLink {
+  readonly via = 'direct';
+  /** so lange darf eine unterbrochene Verbindung sich selbst erholen */
+  graceMs = 15000;
   readonly pc: RTCPeerConnection;
   dc: RTCDataChannel | null = null;
   state: LinkState = 'new';
@@ -41,6 +61,8 @@ export class PeerLink {
   onOpen: () => void = () => {};
   onMessage: (data: unknown) => void = () => {};
   onClose: (reason: string) => void = () => {};
+  onPause: () => void = () => {};
+  onResume: () => void = () => {};
   onState: (s: LinkState) => void = () => {};
   private closedReason = '';
   private connectTimer = 0;
@@ -57,7 +79,7 @@ export class PeerLink {
         // kann sich erholen (kurzer Netz- oder Lastaussetzer) – abwarten
         window.setTimeout(() => {
           if (this.pc.connectionState === 'disconnected') this.fail('Die Verbindung zum Mitspieler ist abgerissen.');
-        }, 15000);
+        }, this.graceMs);
       }
     };
     this.pc.ondatachannel = (e) => this.attach(e.channel);

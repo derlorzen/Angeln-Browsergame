@@ -142,7 +142,7 @@ try {
   const lob = await H.page.evaluate(() => {
     const l = window.__lobby;
     if (!l) return null;
-    const ls = (k) => ({ state: k.state, answered: k.answered, dc: k.dc?.readyState, pc: k.pc.connectionState, ice: k.pc.iceConnectionState });
+    const ls = (k) => ({ state: k.state, answered: k.answered, dc: k.dc?.readyState, via: k.via, pc: k.direct?.pc.connectionState });
     return { seats: [...l.seats].map(([k, v]) => [k, ls(v)]), pending: [...l.pending].map(([k, v]) => [k, ls(v)]), kinds: l.st.players.map((p) => p.kind + ':' + p.name) };
   }).catch((e) => String(e));
   console.log('  Host-Lobby', JSON.stringify(lob));

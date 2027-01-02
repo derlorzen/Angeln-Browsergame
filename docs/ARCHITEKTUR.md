@@ -21,7 +21,8 @@ src/
   net/                 Netzwerk
     rooms.ts           Spielcode-Vermittlung im Browser: Raum eröffnen/beitreten, Angebote über den Server austauschen
     signal.ts          Einladungs-/Antwortcodes: versioniert, komprimiert, streng geprüft
-    peer.ts            RTCPeerConnection + DataChannel, ICE-Einstellungen, Zeitlimits, Fehlermeldungen
+    relay.ts           Relay-WebSocket mit Wiederverbinden; RoomLink: eine Verbindung, direkt oder über das Relay
+    peer.ts            GameLink (Schnittstelle), RTCPeerConnection + DataChannel, ICE-Einstellungen, Zeitlimits, Fehlermeldungen
     protocol.ts        Nachrichtenformate, Validierung, Ratenbegrenzung
   game/
     client.ts          ClientState: Sicht eines Spielers, nur aus Snapshots gespeist (lokal wie im Netz)
@@ -50,8 +51,8 @@ src/
   audio/sound.ts       WebAudio mit lokalen Ogg-Samples, synthetischem Rückfall und gespeicherter Lautstärke
   storage/save.ts      Einstellungen und Einzelspieler-Spielstand (localStorage)
 server/
-  server.mjs           Produktionsserver ohne Abhängigkeiten: liefert dist/ aus (gzip, Cache-Header), bindet rooms.mjs ein
-  rooms.mjs            Spielcode-Räume: Raum/Beitritt/Nachricht/Schließen per POST, Ereignisse per Server-Sent Events,
+  server.mjs           Produktionsserver: liefert dist/ aus (gzip, Cache-Header), bindet rooms.mjs ein
+  rooms.mjs            Relay (WebSocket, Paket ws) und Spielcode-Räume: Raum/Beitritt/Nachricht/Schließen per POST, Ereignisse per Server-Sent Events,
                        Grenzen gegen Missbrauch; auch im Vite-Entwicklungs- und Vorschauserver eingebunden (vite.config.ts)
 ```
 

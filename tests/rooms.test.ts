@@ -12,6 +12,7 @@ beforeAll(async () => {
       if (!ok) res.writeHead(404).end();
     });
   });
+  server.on('upgrade', (q, s, h) => void (rooms.upgrade(q, s, h) || s.destroy()));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   const a = server.address();
   base = `http://127.0.0.1:${typeof a === 'object' && a ? a.port : 0}/api`;
@@ -72,9 +73,9 @@ describe('Spielcode-Vermittlung', () => {
     // Gäste dürfen nur dem Host schreiben, Fremde gar nicht
     expect((await post(`/rooms/${code}/msg`, { token: g.data.token, to: 5, data: 'x' })).status).toBe(404);
     expect((await post(`/rooms/${code}/msg`, { token: 'falsch', to: 0, data: 'x' })).status).toBe(403);
-    // nach Spielbeginn keine Beitritte mehr
+    // nach Spielbeginn keine Beitritte mehr; der Raum bleibt für das Wiederverbinden bestehen
     expect((await post(`/rooms/${code}/close`, { token: h.data.token, started: true })).status).toBe(200);
-    expect((await post(`/rooms/${code}/join`, { name: 'Spät' })).status).toBe(404);
+    expect((await post(`/rooms/${code}/join`, { name: 'Spät' })).status).toBe(409);
   });
 
   test('höchstens drei Mitspieler, unbekannte Codes und übergroße Nachrichten werden abgewiesen', async () => {
@@ -89,5 +90,85 @@ describe('Spielcode-Vermittlung', () => {
     expect(none.data.error).toMatch(/Spielcode/);
     expect((await post(`/rooms/${code}/msg`, { token: h.data.token, to: 1, data: 'x'.repeat(50000) })).status).toBe(400);
     expect(normalizeCode(' k7m-2qx ')).toBe('K7M2QX');
+  });
+});
+
+/** WebSocket am Relay mit Warteschlange der empfangenen Nachrichten */
+async function relay(code: string, token: string) {
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/relay?code=${code}&token=${token}`);
+  const got: string[] = [];
+  let wake = () => {};
+  let closed = 0;
+  ws.onopen = () => wake();
+  ws.onmessage = (e) => (got.push(String(e.data)), wake());
+  ws.onclose = (e) => ((closed = e.code), wake());
+  const until = async (ok: () => boolean) => {
+    while (!ok()) await new Promise<void>((r) => (wake = r));
+  };
+  await until(() => ws.readyState === 1 || closed > 0);
+  const has = (re: RegExp) => until(() => got.some((m) => re.test(m)));
+  return { ws, got, has, closed: () => until(() => closed > 0).then(() => closed) };
+}
+
+describe('Relay', () => {
+  const setup = async () => {
+    const h = await post('/rooms', { name: 'H' });
+    const code = h.data.code as string;
+    const a = await post(`/rooms/${code}/join`, { name: 'A' });
+    const b = await post(`/rooms/${code}/join`, { name: 'B' });
+    return { code, h: h.data.token as string, a: a.data as { token: string; id: number }, b: b.data as { token: string; id: number } };
+  };
+
+  test('reicht Nachrichten nur zwischen Host und dem jeweiligen Gast durch', async () => {
+    const r = await setup();
+    const host = await relay(r.code, r.h);
+    const a = await relay(r.code, r.a.token);
+    const b = await relay(r.code, r.b.token);
+    await host.has(new RegExp(`"peer","id":${r.b.id},"up":true`));
+    await a.has(/"peer","id":0,"up":true/);
+    // ein Gast erreicht nur den Host und kann sich nicht als anderer Gast ausgeben
+    a.ws.send(`${r.b.id}:{"x":"a:b"}`);
+    await host.has(new RegExp(`^${r.a.id}:\\{"x":"a:b"\\}$`));
+    host.ws.send(`${r.b.id}:nur B`);
+    await b.has(/^0:nur B$/);
+    host.ws.send(`${r.a.id}:nur A`);
+    await a.has(/^0:nur A$/);
+    expect(b.got.join()).not.toContain('a:b');
+    expect(a.got.join()).not.toContain('nur B');
+    // Gäste können niemanden entfernen, der Host schon
+    a.ws.send(`!${r.b.id}`);
+    host.ws.send(`!${r.a.id}`);
+    expect(await a.closed()).toBe(4404);
+    expect(b.ws.readyState).toBe(1);
+  });
+
+  test('Wiederverbinden nach Partiebeginn, Abmelden und Ende durch den Host', async () => {
+    const r = await setup();
+    const host = await relay(r.code, r.h);
+    await post(`/rooms/${r.code}/close`, { token: r.h, started: true, keep: [r.a.id] });
+    const a1 = await relay(r.code, r.a.token);
+    await a1.has(/"up":true/);
+    a1.ws.close();
+    await host.has(new RegExp(`"id":${r.a.id},"up":false`));
+    const a2 = await relay(r.code, r.a.token);
+    await a2.has(/"id":0,"up":true/);
+    // nicht übernommene Teilnehmer und falsche Token kommen nicht hinein
+    expect(await (await relay(r.code, r.b.token)).closed()).toBe(4404);
+    expect(await (await relay(r.code, 'falsch')).closed()).toBe(4404);
+    await post(`/rooms/${r.code}/close`, { token: r.a.token });
+    await host.has(new RegExp(`"left","id":${r.a.id}`));
+    await post(`/rooms/${r.code}/close`, { token: r.h, reason: 'Schluss' });
+    await host.has(/Schluss/);
+    expect(await host.closed()).toBe(4404);
+  });
+
+  test('übergroße Nachrichten und Datenfluten beenden die Verbindung', async () => {
+    const r = await setup();
+    const a = await relay(r.code, r.a.token);
+    a.ws.send('0:' + 'x'.repeat(400 * 1024));
+    expect(await a.closed()).toBeGreaterThan(1000);
+    const a2 = await relay(r.code, r.a.token);
+    for (let k = 0; k < 10; k++) a2.ws.send('0:' + 'x'.repeat(200 * 1024));
+    expect(await a2.closed()).toBe(4404);
   });
 });

@@ -1,5 +1,7 @@
 // Spielcode-Vermittlung im Browser: Raum eröffnen bzw. mit Code beitreten, WebRTC-Angebote über den Server
-// austauschen (server/rooms.mjs). Danach läuft alles direkt zwischen den Browsern; der Server sieht keine Spielzüge.
+// austauschen (server/rooms.mjs). Danach läuft die Partie direkt zwischen den Browsern oder, wenn das nicht geht,
+// über das Relay desselben Servers (relay.ts).
+import { Relay } from './relay';
 
 export type RoomEvent =
   | { t: 'join'; id: number; name: string }
@@ -38,8 +40,21 @@ export class Room {
   private es: EventSource | null = null;
   onEvent: (e: RoomEvent) => void = () => {};
   closed = false;
+  readonly relay: Relay;
 
-  private constructor(readonly code: string, private readonly token: string, readonly id: number, readonly hostName = '') {}
+  private constructor(readonly code: string, private readonly token: string, readonly id: number, readonly hostName = '') {
+    const u = new URL('api/relay', location.href);
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    u.search = new URLSearchParams({ code, token }).toString();
+    u.hash = '';
+    this.relay = new Relay(u.href, id === 0, () => this.close());
+    window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  /** Seite wird geschlossen: sofort abmelden, damit die anderen nicht auf ein Wiederverbinden warten. */
+  private onPageHide = () => {
+    navigator.sendBeacon?.(`api/rooms/${this.code}/close`, JSON.stringify({ token: this.token }));
+  };
 
   /** Host: neuen Raum eröffnen. */
   static async create(name: string, maxGuests = 3): Promise<Room> {
@@ -88,11 +103,19 @@ export class Room {
     await post(`api/rooms/${this.code}/msg`, { token: this.token, to, data });
   }
 
-  /** Host: Raum schließen (started: Partie beginnt, keine Beitritte mehr). Gast: Raum verlassen. */
-  close(started = false, reason?: string): void {
+  /** Host: Partie beginnt. Keine Beitritte mehr; für die Mitspieler (keep) bleibt der Raum zum Wiederverbinden offen. */
+  async started(keep: number[]): Promise<void> {
     this.stopListening();
+    await post(`api/rooms/${this.code}/close`, { token: this.token, started: true, keep }).catch(() => undefined);
+  }
+
+  /** Host: Raum schließen. Gast: Raum verlassen. */
+  close(reason?: string): void {
+    this.stopListening();
+    window.removeEventListener('pagehide', this.onPageHide);
+    this.relay.close();
     if (this.closed) return;
     this.closed = true;
-    void post(`api/rooms/${this.code}/close`, { token: this.token, started, reason }).catch(() => undefined);
+    void post(`api/rooms/${this.code}/close`, { token: this.token, reason }).catch(() => undefined);
   }
 }

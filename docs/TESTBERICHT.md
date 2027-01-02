@@ -1,5 +1,14 @@
 # Testbericht – Version 0.1
 
+## Ergänzung: Relay und Wiederverbinden (2. Januar 2027)
+
+Cloud-Container, Node 22, vier getrennte Chromium-Prozesse (headless) auf einem Rechner.
+
+- `npm run e2e:relay`: 13/13 – direkter Weg, Relay gewählt, Browser ohne WebRTC; Abriss der direkten Verbindung, der
+  Gast- und der Host-Leitung; Befehl während der Unterbrechung; sofortiges Erkennen beim Schließen der Seite.
+- `e2e/run-e2e-code.mjs`: 16/16. Datenmenge zu Partiebeginn rund 7 KB/s je Gast.
+- Offen: zwei echte Internetanschlüsse, das Relay hinter dem Coolify-Proxy und Mobilgeräte mit Netzwechsel.
+
 ## Ergänzung: Blender-Böden, Wege und 3D-Modelle (27. Dezember 2026)
 
 Cloud-Container ohne GPU, Blender 4.3.2 (Cycles, CPU), Chromium headless; WebGL über SwiftShader.

@@ -9,10 +9,18 @@ function rooms(): Plugin {
   const mw = (req: Parameters<typeof r.handle>[0], res: Parameters<typeof r.handle>[1], next: () => void) => {
     r.handle(req, res).then((done) => done || next(), next);
   };
+  // andere WebSockets (Vite-HMR) bleiben unberührt
+  const relay = (http: { on(e: 'upgrade', f: typeof r.upgrade): unknown } | null) => void http?.on('upgrade', r.upgrade);
   return {
     name: 'angeln-rooms',
-    configureServer: (s) => void s.middlewares.use(mw),
-    configurePreviewServer: (s) => void s.middlewares.use(mw),
+    configureServer: (s) => {
+      s.middlewares.use(mw);
+      relay(s.httpServer as never);
+    },
+    configurePreviewServer: (s) => {
+      s.middlewares.use(mw);
+      relay(s.httpServer as never);
+    },
   };
 }
 

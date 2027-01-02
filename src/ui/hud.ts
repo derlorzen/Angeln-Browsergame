@@ -180,7 +180,7 @@ export class Hud {
     const secs = Math.floor(c.tick / RULES.tickRate);
     document.getElementById('clock')!.textContent = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
     const net = document.getElementById('netinfo')!;
-    net.textContent = this.game.driver.kind === 'local' ? '' : `${this.game.driver.kind === 'host' ? 'Host' : 'Gast'} · ${Math.round(this.game.driver.latencyMs)} ms`;
+    net.textContent = this.game.driver.kind === 'local' ? '' : `${this.game.driver.kind === 'host' ? 'Host' : 'Gast'} · ${Math.round(this.game.driver.latencyMs)} ms${this.game.driver.netNote}`;
   }
 
   // ---------------------------------------------------------------- Meldungen

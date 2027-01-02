@@ -14,8 +14,8 @@ direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie
 - Einzelspieler gegen eine bis drei KIs (zwei Stufen, Partei wählbar), mit Lehrmeister-Einstieg
 - **Mehrspieler bis zu vier Spieler mit Spielcode:** Der Host eröffnet ein Spiel und nennt einen kurzen Code
   (z. B. `K7M-2QX`) oder schickt einen Einladungslink; Mitspieler geben nur diesen Code ein. Freie Plätze kann die KI
-  übernehmen, jede Partei darf mehrfach gewählt werden. Die Partie läuft direkt zwischen den Browsern (WebRTC); der
-  Server vermittelt nur den Verbindungsaufbau. Ohne Vermittlung bleibt der manuelle Code-Austausch als Rückfall.
+  übernehmen, jede Partei darf mehrfach gewählt werden. Die Partie läuft direkt zwischen den Browsern (WebRTC). Geht das
+  nicht oder reißt die Verbindung ab, springt das **Relay** des Spielservers ein, und das Spiel verbindet sich selbst neu. Ohne Vermittlung bleibt der manuelle Code-Austausch als Rückfall.
 - Drei oder vier Spieler bekommen eine größere Karte (160 × 160 Kacheln) mit vier verteilten Startplätzen
 - Militärischer Sieg (gegnerisches Dorfzentrum zerstören) oder wirtschaftlicher Sieg (Prestige aus Handel)
 - Darstellung mit **PixiJS 8 (WebGL)**, automatischer Rückfall auf Canvas 2D
@@ -29,6 +29,14 @@ direkte Einheitensteuerung wie bei Command & Conquer, Erkundung und Gefechte wie
 - Ohne aktive Auswahl führen die vier Schnellzugriffe zum Dorfzentrum, zum nächsten freien Arbeiter, zum neutralen
   Markt und zum Lehrmeister. Die Lautstärke lässt sich in den Einstellungen regeln. Die Taste **M** schaltet den Ton um.
 - Grafikstil und Audioeinstellungen bleiben lokal gespeichert. Das Spiel liefert Bilder, Schriften und Ton selbst aus.
+
+## Version 0.11.0 · Relay und Wiederverbinden
+
+Partien mit Spielcode brauchen keine direkte Verbindung mehr: Nach zehn Sekunden ohne Erfolg oder bei einem Abriss
+wechselt der Mitspieler auf das Relay des Spielservers (WebSocket `/api/relay`). Nach kurzen Aussetzern läuft die
+Partie ohne Zutun weiter, erst nach einer Minute übernimmt die KI. Unter **Einstellungen → immer über den
+Spielserver** lässt sich der direkte Weg ganz abschalten. `npm run e2e:relay` prüft den Ablauf mit vier Browsern.
+Details und Grenzen: [docs/NETZWERK.md](docs/NETZWERK.md#relay-und-wiederverbinden).
 
 ## Version 0.10.1 · Versionsanzeige
 
@@ -151,10 +159,10 @@ beide auf derselben Adresse.
 
 ## Hosting
 
-**Empfohlen (mit Spielcode):** `npm start` bzw. das beiliegende `Dockerfile` startet einen kleinen Node-Server ohne
-weitere Abhängigkeiten (`server/server.mjs`). Er liefert das gebaute Spiel aus und vermittelt unter `/api/rooms`
-die Spielcodes: Über ihn laufen nur die WebRTC-Verbindungsangebote (wenige Kilobyte je Mitspieler), keine Spielzüge,
-keine Spielstände, keine Konten. Räume verfallen nach drei Stunden ohne Aktivität; Grenzen gegen Missbrauch sind
+**Empfohlen (mit Spielcode):** `npm start` bzw. das beiliegende `Dockerfile` startet einen kleinen Node-Server
+(`server/server.mjs`, einzige Abhängigkeit: `ws`). Er liefert das gebaute Spiel aus und vermittelt unter `/api/rooms`
+die Spielcodes: Über ihn laufen die WebRTC-Verbindungsangebote und, nur wenn der direkte Weg ausfällt,
+die Spielnachrichten (Relay). Er speichert keine Spielstände und kennt keine Konten. Räume verfallen nach drei Stunden ohne Aktivität; Grenzen gegen Missbrauch sind
 eingebaut (max. 500 Räume, 3 Mitspieler je Raum, 64 KB je Anfrage, Begrenzung neuer Räume je Adresse).
 
 - **Coolify (oder jeder Docker-Host):** *New Resource → Application → GitHub-Repository*, Branch wählen, Build Pack

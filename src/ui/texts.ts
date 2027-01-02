@@ -139,8 +139,10 @@ export const NETWORK_HTML = `
 <h3>Wie die direkte Verbindung funktioniert</h3>
 <div class="text note">
 <p><b>Spielcode:</b> Der Server, der das Spiel ausliefert, vermittelt nur den Verbindungsaufbau (Angebot und Antwort,
-wenige Kilobyte). Danach läuft die Partie direkt zwischen den Browsern; der Server sieht keine Spielzüge und speichert
-nichts.</p>
+wenige Kilobyte). Danach läuft die Partie direkt zwischen den Browsern.</p>
+<p><b>Relay:</b> Kommt keine direkte Verbindung zustande oder reißt sie ab, leitet derselbe Server die Nachrichten weiter
+(Anzeige „Relay“ oben rechts). Er wertet sie nicht aus und speichert sie nicht. Nach einer Unterbrechung verbindet sich das
+Spiel bis zu einer Minute lang selbst neu; danach übernimmt die KI.</p>
 <p><b>Ohne Server</b> (rein statisches Hosting) tauscht ihr Einladungs- und Antwortcode selbst aus, z. B. per Messenger.
 Diese Codes sind lang, weil sie die vollständige Verbindungsbeschreibung enthalten.</p>
 <p><b>STUN</b> hilft jedem Browser, seine von außen sichtbare Adresse zu ermitteln. Das ist ein externer Dienst
@@ -150,7 +152,7 @@ voreingestellt; optional kann ein eigener TURN-Server eingetragen werden.</p>
 <p><b>Ohne ICE-Dienste</b> werden nur lokale Adressen verwendet: Das funktioniert meist nur auf demselben Gerät oder im
 selben Heimnetz.</p>
 <p>Direktes WebRTC funktioniert nicht durch jedes NAT und jede Firewall (z. B. manche Mobilfunk- oder Firmennetze).
-Scheitert die Verbindung, zeigt das Spiel eine Meldung – eine universelle Verbindbarkeit kann nicht versprochen werden.</p>
+Mit Spielcode springt dann das Relay ein; beim manuellen Code-Austausch zeigt das Spiel eine Meldung.</p>
 <p><b>Vertrauen:</b> Der Browser des Erstellers (Host) berechnet die Partie und prüft alle Befehle der Mitspieler. Sie
 können daher nicht schummeln – gegen Manipulation durch den Host gibt es in dieser Architektur jedoch keine unabhängige Kontrolle.</p>
 </div>`;

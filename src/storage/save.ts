@@ -31,7 +31,7 @@ export function loadSettings(): Settings {
     const s = JSON.parse(raw);
     return {
       name: typeof s.name === 'string' ? s.name.slice(0, 20) : def.name,
-      ice: { ...DEFAULT_ICE, ...(s.ice ?? {}), mode: s.ice?.mode === 'none' ? 'none' : 'stun' },
+      ice: { ...DEFAULT_ICE, ...(s.ice ?? {}), mode: s.ice?.mode === 'none' || s.ice?.mode === 'relay' ? s.ice.mode : 'stun' },
       tutorialDone: !!s.tutorialDone,
       renderer: s.renderer === 'canvas' ? 'canvas' : 'auto',
       // Versionen vor 3 erhalten den gemalten Standard.
